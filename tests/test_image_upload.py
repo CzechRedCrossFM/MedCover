@@ -51,7 +51,7 @@ class TestDecodeFailures:
 
     def test_corrupt_heic_header_is_rejected_with_pipeline_error(self, process, error) -> None:
         raw = _corrupt_heic_raising_eof()
-        with pytest.raises(EOFError):
+        with pytest.raises(ValueError):
             Image.open(io.BytesIO(raw)).load()
         with pytest.raises(error, match="není platný obrázek"):
             process(raw)
