@@ -225,7 +225,7 @@
         {% set me_name = event.master_event.name %}
         <tr class="{{ event_type_row_class(event.event_type) }} {{ 'text-muted' if event.status == EventStatus.CANCELLED or event.archived }} {{ 'events-group-end' if event.id in group_end_ids }}"
             data-status="{{ event.status.name }}"
-            data-eligible="{{ '1' if eligible_spot_map.get(event.id) else '0' }}"
+            data-eligible="{{ '1' if event.id in joinable_condition_event_ids or eligible_spot_map.get(event.id) else '0' }}"
             data-me="{{ '' if me_is_general else me_name }}"
             data-event-id="{{ event.id }}">
           <td class="px-2">
@@ -275,7 +275,12 @@
           </td>
           <td class="text-end">
             {% set eligible_spots = eligible_spot_map.get(event.id) %}
-            {% if eligible_spots %}
+            {% if event.id in joinable_condition_event_ids %}
+              <form method="POST" action="{{ url_for('assignments.claim_event', event_id=event.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-success btn-sm py-0">Přihlásit se</button>
+              </form>
+            {% elif eligible_spots %}
               {% if eligible_spots | length == 1 %}
               <form method="POST" action="{{ url_for('assignments.claim', spot_id=eligible_spots[0][0]) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

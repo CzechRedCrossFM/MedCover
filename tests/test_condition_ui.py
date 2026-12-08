@@ -1,11 +1,12 @@
 import re
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from flask_login import login_user
 
 from app.extensions import db
 from app.models.assignment import Assignment
-from app.models.event import Event, EventQualificationRequirement
+from app.models.event import Event, EventQualificationRequirement, EventStatus
 from app.models.qualification import Qualification
 from app.models.role import Role
 from app.models.user import UserAccount
@@ -13,6 +14,50 @@ from app.routes.main import _open_events_section
 from app.staffing import can_join_event
 from tests.conftest import _login, _make_user
 from tests.test_condition_assignments import _condition_event
+
+
+@pytest.mark.parametrize("state", ["available", "reserved", "assigned", "full", "closed", "archived", "viewer"])
+def test_condition_list_signup_matches_detail(app, member_client, state):
+    event_id = _condition_event(app)
+    claim_url = f"/assignments/event/{event_id}/claim"
+    with app.app_context():
+        event = db.session.get(Event, event_id)
+        member = db.session.scalar(db.select(UserAccount).where(UserAccount.email == "member@test.com"))
+        qualification = Qualification(name="Doctor", can_be_rp=True)
+        event.qualification_requirements = [EventQualificationRequirement(qualification=qualification, minimum_count=1)]
+        if state == "reserved":
+            event.maximum_participants = 1
+        elif state == "assigned":
+            event.assignments = [Assignment(user=member)]
+        elif state == "full":
+            event.maximum_participants = 1
+            event.assignments = [Assignment(user=_make_user("other@test.com", "Other", Role.MEMBER))]
+        elif state == "closed":
+            event.status = EventStatus.ASSIGNMENTS_CLOSED
+        elif state == "archived":
+            event.archived = True
+        elif state == "viewer":
+            member.roles = [db.session.scalar(db.select(Role).where(Role.name == Role.VIEWER))]
+        db.session.commit()
+
+    response = member_client.get("/events/?archived=1")
+    assert response.status_code == 200
+    row = re.search(rf'<tr\b[^>]*data-event-id="{event_id}"[^>]*>.*?</tr>', response.data.decode(), re.S)
+    assert row is not None
+    action_cell = re.findall(r"<td\b[^>]*>(.*?)</td>", row.group(), re.S)[-1]
+    detail = member_client.get(f"/events/{event_id}")
+    assert detail.status_code == 200
+    available = state == "available"
+    assert (f'action="{claim_url}"' in detail.data.decode()) == available
+    assert (f'action="{claim_url}"' in action_cell) == available
+    assert ("Přihlásit se" in action_cell) == available
+    assert f'data-eligible="{int(available)}"' in row.group()
+    if available:
+        assert 'method="POST"' in action_cell
+        assert 'name="csrf_token"' in action_cell
+        assert member_client.post(claim_url).status_code == 302
+        with app.app_context():
+            assert len(db.session.get(Event, event_id).assignments) == 1
 
 
 def test_condition_detail_lists_summary_participants_and_generic_claim(app, member_client):

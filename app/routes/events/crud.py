@@ -368,6 +368,9 @@ def index() -> str | Response:
         has_draft_perm=current_user.has_permission("event.view_draft"),
         event_templates=event_templates,
         eligible_spot_map=_build_eligible_spot_map(events),
+        joinable_condition_event_ids={
+            e.id for e in events if e.staffing_mode == StaffingMode.CONDITIONS and can_join_event(e, current_user)
+        },
         active_named_mes=active_named_mes,
         status_colors=STATUS_BADGE_COLORS,
         for_me=f["for_me"],
