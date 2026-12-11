@@ -2,7 +2,7 @@
 Seed script for the development environment.
 
 Creates roles, dev user accounts, qualifications and equipment types (reference
-data, get-or-create on every run), then - only when the database has no events -
+data, get-or-create on every run), then adds missing events from
 a synthetic dataset: five extra members (the dev accounts plus these cover every role and
 qualification), master events, templates, ~200 rule-based events spread around today (about
 a third in the past), assignments, equipment and debriefings. Every event and template has a
@@ -17,8 +17,8 @@ Usage:
 Or from within the Docker web container:
     docker compose exec web python scripts/seed_dev.py
 
-The bulk dataset is generated only into an empty database (no events). To
-regenerate it, recreate the database first.
+Run again later to add fresh events relative to the new run date. Existing events
+are matched by name and start time and left unchanged; users and equipment are reused.
 """
 
 import os
@@ -456,8 +456,13 @@ def plan_events(today: date, rng: random.Random) -> list[dict[str, Any]]:
 
 
 def _generate_users(password_hash: str, roles: dict[str, Role], quals: dict[str, Qualification]) -> list[UserAccount]:
+    existing_users = {u.email: u for u in db.session.scalars(db.select(UserAccount))}
     users = []
     for name, email, qual_names in SYNTHETIC_MEMBERS:
+        existing = existing_users.get(email)
+        if existing:
+            users.append(existing)
+            continue
         user = UserAccount(email=email, name=name, is_active=True)
         user.password_hash = password_hash
         user.roles = [roles["Member"]]
@@ -533,11 +538,14 @@ def _seed_templates(quals: dict[str, Qualification], types: dict[str, EquipmentT
 def _seed_equipment(rng: random.Random, anchor: datetime, user: UserAccount) -> None:
     locations = [loc for loc, _ in HOME_LOCATIONS]
     location_weights = [w for _, w in HOME_LOCATIONS]
+    existing_names = set(db.session.scalars(db.select(EquipmentItem.name)))
     index = 0
     for (type_name, _icon, _description), count in zip(EQUIPMENT_TYPES, ITEMS_PER_TYPE, strict=True):
         equipment_type = db.session.scalar(db.select(EquipmentType).where(EquipmentType.name == type_name))
         for n in range(1, count + 1):
             index += 1
+            if f"{type_name} {n}" in existing_names:
+                continue
             item = EquipmentItem(
                 name=f"{type_name} {n}",
                 equipment_type=equipment_type,
@@ -552,9 +560,11 @@ def _seed_equipment(rng: random.Random, anchor: datetime, user: UserAccount) -> 
 
 
 def seed_bulk(today: date) -> None:
-    """Generate the synthetic dataset. Does nothing when events already exist."""
-    if db.session.scalar(db.select(sa.func.count()).select_from(Event)):
-        print("Events exist, skipping bulk data.")
+    """Add missing events for today's plan, preserving existing data."""
+    existing_events = set(db.session.execute(db.select(Event.name, Event.start_datetime)).all())
+    plans = [p for p in plan_events(today, random.Random(SEED)) if (p["name"], p["start"]) not in existing_events]
+    if not plans:
+        print("All planned events already exist, skipping bulk data.")
         return
     print("Seeding synthetic dataset...")
     rng = random.Random(SEED)
@@ -594,7 +604,7 @@ def seed_bulk(today: date) -> None:
     _seed_equipment(rng, anchor, rng.choice(users))
 
     future_equipment = 0
-    for plan in plan_events(today, random.Random(SEED)):
+    for plan in plans:
         status: EventStatus = plan["status"]
         festival = plan["me"] == "festival"
         event = Event(

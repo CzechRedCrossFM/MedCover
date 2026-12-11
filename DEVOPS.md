@@ -1162,7 +1162,7 @@ If the container fails to start, check available memory: MSSQL Express requires 
 - ~200 rule-based (condition-staffed) events spread around the run date (about a third in the past, the rest up to ~8 months ahead) with assignments, equipment and debriefings; dates are computed from today, so the data stays current whenever it is generated
 - AppSettings (id=1, setup_complete=True, `dev_email_block` on)
 
-Reference data is get-or-create on every run. The event dataset is generated only when the database has no events, so re-running never duplicates or shifts anything. To regenerate it, recreate the database.
+Reference data, synthetic users, templates and equipment are reused on every run. Events are matched by name and start time: rerunning on the same day adds no duplicates, while running later adds missing events from a fresh plan relative to today. Existing events, assignments and debriefings are left unchanged. Run the same command below whenever you need fresh events for manual testing; no database reset is needed.
 
 **After changing role permissions in `role.py`,** re-run the seeder to sync:
 
