@@ -10,7 +10,9 @@ import pytest
 
 from app.extensions import db
 from app.models.assignment import Assignment, DebriefingRecord
+from app.models.equipment import EquipmentItem, EquipmentType
 from app.models.event import Event, EventSpot, EventStatus, EventTemplate, StaffingMode
+from app.models.master_event import MasterEvent
 from app.models.qualification import Qualification
 from app.models.role import ROLE_PERMISSIONS
 from app.models.settings import AppSettings
@@ -42,6 +44,50 @@ def test_reseed_forces_email_block_on(app):
 
         seed_dev.seed_reference()
         assert db.session.get(AppSettings, 1).dev_email_block is True
+
+
+@pytest.mark.parametrize("days_later", [1, 365])
+def test_reseed_adds_fresh_events_and_preserves_existing_data(app, days_later):
+    with app.app_context():
+        seed_dev.seed_db(today=TODAY)
+        original = db.session.execute(
+            db.select(Event.id, Event.name, Event.start_datetime, Event.end_datetime, Event.status)
+        ).all()
+        original_ids = [row.id for row in original]
+        existing_keys = {(row.name, row.start_datetime) for row in original}
+        original_assignments = set(db.session.scalars(db.select(Assignment.id)))
+        original_debriefings = set(db.session.scalars(db.select(DebriefingRecord.id)))
+        reused_models = (UserAccount, MasterEvent, Qualification, EquipmentType, EquipmentItem, EventTemplate)
+        reused_counts = {model: db.session.query(model).count() for model in reused_models}
+        later = TODAY + timedelta(days=days_later)
+        missing = [
+            p
+            for p in seed_dev.plan_events(later, random.Random(seed_dev.SEED))
+            if (p["name"], p["start"]) not in existing_keys
+        ]
+        assert missing
+
+        seed_dev.seed_db(today=later)
+
+        assert db.session.query(Event).count() == len(original) + len(missing)
+        assert set(original) == set(
+            db.session.execute(
+                db.select(Event.id, Event.name, Event.start_datetime, Event.end_datetime, Event.status).where(
+                    Event.id.in_(original_ids)
+                )
+            ).all()
+        )
+        assert original_assignments <= set(db.session.scalars(db.select(Assignment.id)))
+        assert original_debriefings <= set(db.session.scalars(db.select(DebriefingRecord.id)))
+        assert reused_counts == {model: db.session.query(model).count() for model in reused_models}
+        event_keys = set(db.session.execute(db.select(Event.name, Event.start_datetime)).all())
+        assert all((p["name"], p["start"]) in event_keys for p in missing)
+        assert any(p["start"] > seed_dev._anchor_dt(later) for p in missing)
+
+        counts = {model: db.session.query(model).count() for model in (Event, Assignment, DebriefingRecord)}
+        seed_dev.seed_db(today=later)
+        assert counts == {model: db.session.query(model).count() for model in counts}
+        assert reused_counts == {model: db.session.query(model).count() for model in reused_models}
 
 
 @pytest.mark.parametrize("today", ANCHORS)
