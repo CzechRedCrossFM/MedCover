@@ -2,7 +2,7 @@
 Seed script for the development environment.
 
 Creates roles, dev user accounts, qualifications and equipment types (reference
-data, get-or-create on every run), then - only when the database has no events -
+data, get-or-create on every run), then adds missing events from
 a synthetic dataset: five extra members (the dev accounts plus these cover every role and
 qualification), master events, templates, ~200 rule-based events spread around today (about
 a third in the past), assignments, equipment and debriefings. Every event and template has a
@@ -17,8 +17,10 @@ Usage:
 Or from within the Docker web container:
     docker compose exec web python scripts/seed_dev.py
 
-The bulk dataset is generated only into an empty database (no events). To
-regenerate it, recreate the database first.
+Run again later to add fresh events relative to the new run date. Existing events
+are matched by name and start time and left unchanged; users and equipment are reused.
+Closed/completed events that cannot be staffed with the available users are reported
+and skipped; other new data is still saved.
 """
 
 import os
@@ -61,6 +63,7 @@ from app.models.role import ROLE_PERMISSIONS, Role
 from app.models.settings import AppSettings
 from app.models.user import UserAccount
 from app.routes.dev import DEV_ACCOUNTS
+from app.staffing import evaluate_staffing, validate_condition_plan
 
 SEED = 20260101
 DEV_PASSWORD = "devpassword"
@@ -456,8 +459,13 @@ def plan_events(today: date, rng: random.Random) -> list[dict[str, Any]]:
 
 
 def _generate_users(password_hash: str, roles: dict[str, Role], quals: dict[str, Qualification]) -> list[UserAccount]:
+    existing_users = {u.email: u for u in db.session.scalars(db.select(UserAccount))}
     users = []
     for name, email, qual_names in SYNTHETIC_MEMBERS:
+        existing = existing_users.get(email)
+        if existing:
+            users.append(existing)
+            continue
         user = UserAccount(email=email, name=name, is_active=True)
         user.password_hash = password_hash
         user.roles = [roles["Member"]]
@@ -483,12 +491,19 @@ class _Staffing:
         self.users = [u for u in users if u.is_active and not u.is_archived]
         # Built up front: lazy loads during event construction would autoflush half-built events
         self.pools = {
-            q.name: [u for u in self.users if any(q.can_be_filled_by(uq) for uq in u.qualifications)]
+            q.name: [
+                u
+                for u in self.users
+                if not q.is_deleted and any(not uq.is_deleted and q.can_be_filled_by(uq) for uq in u.qualifications)
+            ]
             for q in quals.values()
         }
 
-    def pick(self, qual: Qualification, taken: set[Any]) -> UserAccount | None:
-        candidates = [u for u in self.pools[qual.name] if u.id not in taken]
+    def pick(self, qual: Qualification | None, taken: set[Any], *, prefer_rp: bool = False) -> UserAccount | None:
+        pool = self.pools[qual.name] if qual is not None else self.users
+        candidates = [u for u in pool if u.id not in taken]
+        if prefer_rp:
+            candidates = [u for u in candidates if u.is_rp_eligible()] or candidates
         if not candidates:
             return None
         user = self.rng.choices(candidates, weights=[self.weights[u.id] for u in candidates])[0]
@@ -512,6 +527,11 @@ def _seed_templates(quals: dict[str, Qualification], types: dict[str, EquipmentT
     ):
         if db.session.scalar(db.select(EventTemplate).where(EventTemplate.name == name)):
             continue
+        try:
+            validate_condition_plan(minimum, maximum, [(quals[qual].id, 1)])
+        except ValueError as exc:
+            print(f"  Skipping template {name}: {exc}")
+            continue
         template = EventTemplate(
             name=name,
             event_type=event_type,
@@ -533,11 +553,14 @@ def _seed_templates(quals: dict[str, Qualification], types: dict[str, EquipmentT
 def _seed_equipment(rng: random.Random, anchor: datetime, user: UserAccount) -> None:
     locations = [loc for loc, _ in HOME_LOCATIONS]
     location_weights = [w for _, w in HOME_LOCATIONS]
+    existing_names = set(db.session.scalars(db.select(EquipmentItem.name)))
     index = 0
     for (type_name, _icon, _description), count in zip(EQUIPMENT_TYPES, ITEMS_PER_TYPE, strict=True):
         equipment_type = db.session.scalar(db.select(EquipmentType).where(EquipmentType.name == type_name))
         for n in range(1, count + 1):
             index += 1
+            if f"{type_name} {n}" in existing_names:
+                continue
             item = EquipmentItem(
                 name=f"{type_name} {n}",
                 equipment_type=equipment_type,
@@ -552,9 +575,11 @@ def _seed_equipment(rng: random.Random, anchor: datetime, user: UserAccount) -> 
 
 
 def seed_bulk(today: date) -> None:
-    """Generate the synthetic dataset. Does nothing when events already exist."""
-    if db.session.scalar(db.select(sa.func.count()).select_from(Event)):
-        print("Events exist, skipping bulk data.")
+    """Add missing events for today's plan, preserving existing data."""
+    existing_events = set(db.session.execute(db.select(Event.name, Event.start_datetime)).all())
+    plans = [p for p in plan_events(today, random.Random(SEED)) if (p["name"], p["start"]) not in existing_events]
+    if not plans:
+        print("All planned events already exist, skipping bulk data.")
         return
     print("Seeding synthetic dataset...")
     rng = random.Random(SEED)
@@ -594,7 +619,8 @@ def seed_bulk(today: date) -> None:
     _seed_equipment(rng, anchor, rng.choice(users))
 
     future_equipment = 0
-    for plan in plan_events(today, random.Random(SEED)):
+    new_events = []
+    for plan in plans:
         status: EventStatus = plan["status"]
         festival = plan["me"] == "festival"
         event = Event(
@@ -653,13 +679,23 @@ def seed_bulk(today: date) -> None:
             wanted = 0
         taken: set[Any] = set()
         assigned: list[UserAccount] = []
+        needs_rp = status in (EventStatus.ASSIGNMENTS_CLOSED, EventStatus.COMPLETED)
         for i in range(wanted):
-            user = staffing.pick(quals[required[i] if i < len(required) else "Zelenáč"], taken)
+            user = staffing.pick(
+                quals[required[i]] if i < len(required) else None,
+                taken,
+                prefer_rp=needs_rp and not any(u.is_rp_eligible() for u in assigned),
+            )
             if user:
                 assigned.append(user)
 
         eligible = [u for u in assigned if u.is_rp_eligible()]
-        if eligible and (status in (EventStatus.ASSIGNMENTS_CLOSED, EventStatus.COMPLETED) or rng.random() < 0.73):
+        if needs_rp and not eligible and len(assigned) < event.maximum_participants:
+            reserves = [u for u in staffing.users if u.id not in taken and u.is_rp_eligible()]
+            if reserves:
+                eligible = [rng.choice(reserves)]
+                assigned.extend(eligible)
+        if eligible and (needs_rp or rng.random() < 0.73):
             event.responsible_person = rng.choice(eligible)
 
         for user in assigned:
@@ -685,6 +721,7 @@ def seed_bulk(today: date) -> None:
                 )
 
         db.session.add(event)
+        new_events.append(event)
         if festival:
             for type_name, quantity in (("Stan", 1), ("AED", 1)):
                 plan_row = EventEquipmentPlan(equipment_type=types[type_name], quantity_required=quantity)
@@ -694,6 +731,36 @@ def seed_bulk(today: date) -> None:
             for type_name, quantity in (("Batoh malý", 2), ("Nosítka", 1)):
                 plan_row = EventEquipmentPlan(equipment_type=types[type_name], quantity_required=quantity)
                 event.equipment_plans.append(plan_row)
+
+    # Flush resolves relationship IDs used by the shared staffing evaluator.
+    # Delete only the newly built events that cannot be staffed, with their
+    # assignments/debriefings, so manual account edits don't block reseeding.
+    db.session.flush()
+    for event in new_events:
+        try:
+            validate_condition_plan(
+                event.minimum_participants,
+                event.maximum_participants,
+                [(r.qualification_id, r.minimum_count) for r in event.qualification_requirements],
+                participant_count=len(event.assignments),
+            )
+        except ValueError as exc:
+            print(f"  Skipping {event.name} ({event.start_datetime.isoformat()}): {exc}")
+            db.session.delete(event)
+            continue
+        if event.status not in (EventStatus.ASSIGNMENTS_CLOSED, EventStatus.COMPLETED):
+            continue
+        summary = evaluate_staffing(event)
+        if summary.is_staffing_sufficient:
+            continue
+        missing = []
+        if summary.people_deficit:
+            missing.append(f"{summary.people_deficit} participant(s)")
+        missing.extend(f"{r.deficit} × {r.qualification.name}" for r in summary.requirements if r.deficit)
+        if not summary.rp_valid:
+            missing.append("eligible responsible person")
+        print(f"  Skipping {event.name} ({event.start_datetime.isoformat()}): missing {', '.join(missing)}")
+        db.session.delete(event)
 
     db.session.commit()
     for model in (UserAccount, MasterEvent, EventTemplate, Event, Assignment, DebriefingRecord):
