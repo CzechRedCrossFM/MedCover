@@ -11,10 +11,10 @@ import pytest
 from app.extensions import db
 from app.models.assignment import Assignment, DebriefingRecord
 from app.models.equipment import EquipmentItem, EquipmentType
-from app.models.event import Event, EventSpot, EventStatus, EventTemplate, StaffingMode
+from app.models.event import Event, EventSpot, EventStatus, EventTemplate, EventType, StaffingMode
 from app.models.master_event import MasterEvent
 from app.models.qualification import Qualification
-from app.models.role import ROLE_PERMISSIONS
+from app.models.role import ROLE_PERMISSIONS, Role
 from app.models.settings import AppSettings
 from app.models.user import UserAccount
 from app.routes.dev import DEV_ACCOUNTS
@@ -88,6 +88,166 @@ def test_reseed_adds_fresh_events_and_preserves_existing_data(app, days_later):
         seed_dev.seed_db(today=later)
         assert counts == {model: db.session.query(model).count() for model in counts}
         assert reused_counts == {model: db.session.query(model).count() for model in reused_models}
+
+
+def test_reseed_preserves_inactive_and_archived_accounts(app):
+    with app.app_context():
+        seed_dev.seed_db(today=TODAY)
+        seed_dev._dev_user("coordinator").is_active = False
+        doctor = db.session.scalar(db.select(UserAccount).where(UserAccount.email == "lucie.hajkova@medcover.local"))
+        doctor.is_archived = True
+        db.session.commit()
+        states = set(db.session.execute(db.select(UserAccount.id, UserAccount.is_active, UserAccount.is_archived)))
+        original_ids = set(db.session.scalars(db.select(Event.id)))
+
+        seed_dev.seed_db(today=TODAY + timedelta(days=1))
+
+        assert states == set(
+            db.session.execute(db.select(UserAccount.id, UserAccount.is_active, UserAccount.is_archived))
+        )
+        new_events = db.session.scalars(db.select(Event).where(Event.id.not_in(original_ids))).all()
+        assert new_events
+        unavailable = {user_id for user_id, active, archived in states if not active or archived}
+        for event in new_events:
+            assert not unavailable.intersection(a.user_id for a in event.assignments)
+            if event.status in (EventStatus.ASSIGNMENTS_CLOSED, EventStatus.COMPLETED):
+                assert evaluate_staffing(event).is_staffing_sufficient
+
+
+@pytest.mark.parametrize("status", [EventStatus.ASSIGNMENTS_CLOSED, EventStatus.COMPLETED])
+@pytest.mark.parametrize("shortage", ["inactive", "archived", "responsible_person"])
+def test_reseed_skips_understaffed_events_and_saves_other_data(app, monkeypatch, capsys, status, shortage):
+    with app.app_context():
+        seed_dev.seed_db(today=TODAY)
+        lecturer = db.session.scalar(db.select(UserAccount).where(UserAccount.email == "adam.fiala@medcover.local"))
+        if shortage == "inactive":
+            lecturer.is_active = False
+        elif shortage == "archived":
+            lecturer.is_archived = True
+        else:
+            viewer = db.session.scalar(db.select(Role).where(Role.name == Role.VIEWER))
+            for user in db.session.scalars(db.select(UserAccount)):
+                user.roles = [viewer]
+        db.session.commit()
+        lecturer_id = lecturer.id
+        models = (UserAccount, MasterEvent, EquipmentItem, EventTemplate, Event, Assignment, DebriefingRecord)
+        original_counts = {model: db.session.query(model).count() for model in models}
+        later = TODAY + timedelta(days=365)
+        generated = seed_dev.plan_events(later, random.Random(seed_dev.SEED))
+        training = next(
+            p
+            for p in generated
+            if p["event_type"] is EventType.TRAINING
+            and p["status"] is (EventStatus.DRAFT if status is EventStatus.ASSIGNMENTS_CLOSED else status)
+        )
+        understaffed = [dict(training, name=f"Understaffed training {i}", status=status) for i in range(2)]
+        draft = next(p for p in generated if p["status"] is EventStatus.DRAFT)
+        plans = [understaffed[0], dict(draft, name="Usable new event"), understaffed[1]]
+        monkeypatch.setattr(seed_dev, "plan_events", lambda *_args: plans)
+
+        seed_dev.seed_db(today=later)
+
+        output = capsys.readouterr().out
+        assert all(f"Skipping {p['name']}" in output for p in understaffed)
+        if shortage == "responsible_person":
+            assert "eligible responsible person" in output
+        else:
+            assert "1 × Lektor" in output
+        assert db.session.scalar(db.select(Event).where(Event.name == "Usable new event")) is not None
+        assert not db.session.scalars(db.select(Event).where(Event.name.like("Understaffed training%"))).all()
+        original_counts[Event] += 1
+        assert original_counts == {model: db.session.query(model).count() for model in models}
+        lecturer = db.session.get(UserAccount, lecturer_id)
+        assert lecturer.is_active == (shortage != "inactive")
+        assert lecturer.is_archived == (shortage == "archived")
+        if shortage == "responsible_person":
+            assert [r.name for r in lecturer.roles] == [Role.VIEWER]
+
+        seed_dev.seed_db(today=later)
+        assert original_counts == {model: db.session.query(model).count() for model in models}
+
+
+def test_staffing_prefers_rp_and_allows_unqualified_headcount(app):
+    with app.app_context():
+        seed_dev.seed_reference()
+        coordinator = seed_dev._dev_user("coordinator")
+        coordinator.roles = [db.session.scalar(db.select(Role).where(Role.name == Role.VIEWER))]
+        member = seed_dev._dev_user("member")
+        admin = seed_dev._dev_user("admin")
+        db.session.commit()
+        quals = seed_dev._qualifications()
+        staffing = seed_dev._Staffing(random.Random(seed_dev.SEED), [coordinator, member, admin], [], quals)
+        taken = set()
+
+        assert staffing.pick(quals["Zdravotník"], taken, prefer_rp=True) is member
+        taken.add(coordinator.id)
+        assert staffing.pick(None, taken) is admin
+
+
+def test_closed_event_adds_rp_when_required_assignee_cannot_be_rp(app, monkeypatch):
+    with app.app_context():
+        seed_dev.seed_db(today=TODAY)
+        lecturer = db.session.scalar(db.select(UserAccount).where(UserAccount.email == "adam.fiala@medcover.local"))
+        member = seed_dev._dev_user("member")
+        viewer = db.session.scalar(db.select(Role).where(Role.name == Role.VIEWER))
+        for user in db.session.scalars(db.select(UserAccount)):
+            user.is_active = user.id in (lecturer.id, member.id)
+        lecturer.roles = [viewer]
+        db.session.commit()
+        later = TODAY + timedelta(days=365)
+        training = next(
+            p
+            for p in seed_dev.plan_events(later, random.Random(seed_dev.SEED))
+            if p["event_type"] is EventType.TRAINING
+        )
+        plan = dict(training, name="Training with separate RP", status=EventStatus.ASSIGNMENTS_CLOSED)
+        monkeypatch.setattr(seed_dev, "plan_events", lambda *_args: [plan])
+        original_randint = random.Random.randint
+
+        def staffing_capacity(rng, lower, upper):
+            if (lower, upper) == (0, 1):
+                return 0  # one required lecturer
+            if (lower, upper) == (1, 3):
+                return 2  # room for a separate RP
+            return original_randint(rng, lower, upper)
+
+        monkeypatch.setattr(random.Random, "randint", staffing_capacity)
+
+        seed_dev.seed_db(today=later)
+
+        event = db.session.scalar(db.select(Event).where(Event.name == plan["name"]))
+        assert event is not None
+        assert event.minimum_participants == 1 and event.maximum_participants == 2
+        assert {a.user_id for a in event.assignments} == {lecturer.id, member.id}
+        assert event.responsible_person_id == member.id
+        assert evaluate_staffing(event).is_staffing_sufficient
+
+
+def test_reseed_skips_deleted_qualification_plans(app, monkeypatch, capsys):
+    with app.app_context():
+        seed_dev.seed_db(today=TODAY)
+        seed_dev._qualifications()["Lektor"].soft_delete()
+        template = db.session.scalar(db.select(EventTemplate).where(EventTemplate.name == "Školení první pomoci"))
+        db.session.delete(template)
+        db.session.commit()
+        later = TODAY + timedelta(days=365)
+        generated = seed_dev.plan_events(later, random.Random(seed_dev.SEED))
+        training = next(p for p in generated if p["event_type"] is EventType.TRAINING)
+        medical = next(p for p in generated if p["event_type"] is EventType.MEDICAL_COVER)
+        plans = [
+            dict(training, name="Invalid qualification plan", status=EventStatus.DRAFT),
+            dict(medical, name="Valid qualification plan", status=EventStatus.DRAFT),
+        ]
+        monkeypatch.setattr(seed_dev, "plan_events", lambda *_args: plans)
+
+        seed_dev.seed_db(today=later)
+
+        assert db.session.scalar(db.select(Event).where(Event.name == "Invalid qualification plan")) is None
+        assert db.session.scalar(db.select(Event).where(Event.name == "Valid qualification plan")) is not None
+        assert db.session.scalar(db.select(EventTemplate).where(EventTemplate.name == "Školení první pomoci")) is None
+        output = capsys.readouterr().out
+        assert "Skipping Invalid qualification plan" in output
+        assert "Skipping template Školení první pomoci" in output
 
 
 @pytest.mark.parametrize("today", ANCHORS)
