@@ -8,6 +8,19 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
     new bootstrap.Tooltip(el);
   });
+  // flatpickr turns the original input into type="hidden" and shows altInput
+  // (or a native mobileInput) without an id, so a <label for> would point at
+  // the hidden field. Give the visible field an id and retarget its labels;
+  // the original keeps its id because other scripts read _flatpickr from it.
+  function labelVisibleInput(_dates, _str, fp) {
+    var visible = fp.mobileInput || fp.altInput;
+    var id = fp.input.id;
+    if (!visible || !id) return;
+    visible.id = id + "-display";
+    document.querySelectorAll('label[for="' + CSS.escape(id) + '"]').forEach(function (label) {
+      label.htmlFor = visible.id;
+    });
+  }
   // Flatpickr datetime inputs
   flatpickr(".flatpickr-dt", {
     enableTime: true,
@@ -17,6 +30,7 @@ document.addEventListener("DOMContentLoaded", function () {
     altFormat: "d.m.Y H:i",
     locale: "cs",
     allowInput: true,
+    onReady: labelVisibleInput,
   });
   // Flatpickr date-only inputs
   flatpickr(".flatpickr-date", {
@@ -25,6 +39,7 @@ document.addEventListener("DOMContentLoaded", function () {
     altFormat: "d.m.Y",
     locale: "cs",
     allowInput: true,
+    onReady: labelVisibleInput,
   });
 
   // data-confirm on forms (submit) and buttons (click). Guard prevents a
