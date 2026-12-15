@@ -162,8 +162,11 @@ def test_closed_pooled_connection_is_replaced_on_checkout(timeout_app: tuple[Fla
 PROBE_APP = """\
 import os
 
-with open(os.environ["PROBE_OUT"], "w", encoding="utf-8") as fh:
+# Write then rename, so the polling test never sees the file before its content.
+tmp = os.environ["PROBE_OUT"] + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
     fh.write(os.environ.get("SERVER_SOFTWARE", ""))
+os.replace(tmp, os.environ["PROBE_OUT"])
 
 
 def application(environ, start_response):
