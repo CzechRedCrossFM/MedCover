@@ -7,8 +7,7 @@ from flask import Blueprint, Response, current_app, flash, redirect, render_temp
 from flask_login import current_user, login_required, login_user, logout_user
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from app.config import LOGIN_LOCKOUT_MINUTES, LOGIN_MAX_ATTEMPTS, RESET_TOKEN_MINUTES
-from app.constants import MIN_PASSWORD_LENGTH
+from app.config import LOGIN_LOCKOUT_MINUTES, LOGIN_MAX_ATTEMPTS, MIN_PASSWORD_LENGTH, RESET_TOKEN_MINUTES
 from app.extensions import db
 from app.mail import _base_context, _enqueue, send_account_activated
 from app.models.audit import AuditLogEntry

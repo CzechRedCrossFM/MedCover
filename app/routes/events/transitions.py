@@ -7,7 +7,6 @@ from flask import Response, abort, flash, redirect, request, url_for
 from flask_login import current_user, login_required
 
 import app.mail as mailer
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.event import Event, EventStatus, StaffingMode
 from app.models.user import UserAccount
@@ -240,7 +239,7 @@ def external_opening(event_id: int) -> Response:
     event = get_or_404(Event, event_id)
     destination = url_for("events.detail", event_id=event_id)
     if check_version_conflict(event, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(destination)
     if (
         event.archived

@@ -9,8 +9,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from app.config import LOGIN_MAX_ATTEMPTS, RESET_TOKEN_MINUTES
-from app.constants import MIN_PASSWORD_LENGTH
+from app.config import LOGIN_MAX_ATTEMPTS, MIN_PASSWORD_LENGTH, RESET_TOKEN_MINUTES
 from app.extensions import db as _db
 from app.models.invite import RegistrationInvite
 from app.models.role import Role

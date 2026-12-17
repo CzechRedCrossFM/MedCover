@@ -16,7 +16,6 @@ from flask_login import current_user, login_required
 from markupsafe import Markup
 from sqlalchemy import collate
 
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.equipment import (
     EquipmentItem,
@@ -124,7 +123,7 @@ def type_edit(type_id: int) -> str | Response:
 
     if request.method == "POST":
         if check_version_conflict(et, request.form.get("version")):
-            flash(RECORD_MODIFIED_MSG, "danger")
+            flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
             return render_template("equipment/type_form.html", et=et, edit=True)
         bind_form_version(et, request.form.get("version"))
 
@@ -288,7 +287,7 @@ def item_edit(item_id: int) -> str | Response:
 
     if request.method == "POST":
         if check_version_conflict(item, request.form.get("version")):
-            flash(RECORD_MODIFIED_MSG, "danger")
+            flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
             return render_template(
                 "equipment/item_form.html",
                 item=item,

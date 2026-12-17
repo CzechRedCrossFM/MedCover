@@ -14,7 +14,6 @@ from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.wrappers import Response
 
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.audit import AuditLogEntry
 from app.models.event import Event
@@ -347,7 +346,7 @@ def commit_or_stale(redirect_url: str) -> Response | None:
         return None
     except StaleDataError:
         db.session.rollback()
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(redirect_url)
 
 
@@ -355,7 +354,7 @@ def check_version_conflict(obj: object, form_value: str | None) -> bool:
     """Return True if the form's submitted version doesn't match ``obj.version``.
 
     Used for optimistic-locking edit forms — caller flashes
-    :data:`RECORD_MODIFIED_MSG` and re-renders the form when this returns True.
+    the record-modified message and re-renders the form when this returns True.
     """
     try:
         submitted = int(form_value or 0)

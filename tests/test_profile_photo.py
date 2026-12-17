@@ -13,7 +13,6 @@ from sqlalchemy import inspect, text
 
 from app import profile_photo as profile_photo_module
 from app.backup import export_to_zip
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.assignment import Assignment
 from app.models.audit import AuditLogEntry
@@ -356,7 +355,7 @@ class TestProfilePhotoSelfService:
             resp = _self_upload(member_client, _jpeg(), current - 1, follow=True)
         else:
             resp = _self_remove(member_client, current - 1, follow=True)
-        assert RECORD_MODIFIED_MSG in resp.data.decode()
+        assert "Záznam byl mezitím změněn, načtěte stránku znovu." in resp.data.decode()
         after = _user(app, "member@test.com")
         assert after.profile_photo_token == token and after.version == current
 
@@ -376,7 +375,7 @@ class TestProfilePhotoSelfService:
 
         monkeypatch.setattr("app.routes.users.process_profile_photo_upload", process_and_race)
         resp = _self_upload(member_client, _png(), user.version, follow=True)
-        assert RECORD_MODIFIED_MSG in resp.data.decode()
+        assert "Záznam byl mezitím změněn, načtěte stránku znovu." in resp.data.decode()
         assert _user(app, "member@test.com").profile_photo_token is None
 
     def test_member_can_upload_own_photo_via_profile(self, app, member_client) -> None:

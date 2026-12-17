@@ -19,7 +19,6 @@ from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.wrappers import Response as WerkzeugResponse
 
 from .config import check_backup_storage_env, config_by_name
-from .constants import RECORD_MODIFIED_MSG
 from .db_auth import attach_msi_token_auth, prepare_msi_auth
 from .db_timeout import attach_query_timeout
 from .extensions import csrf, db, login_manager
@@ -415,8 +414,8 @@ def create_app(
         # themselves with a targeted redirect; everything else lands here.
         db.session.rollback()
         if request.headers.get("X-CSRFToken"):  # csrfFetch() XHR caller expects JSON
-            return jsonify({"ok": False, "error": RECORD_MODIFIED_MSG}), 409
-        flash(RECORD_MODIFIED_MSG, "danger")
+            return jsonify({"ok": False, "error": "Záznam byl mezitím změněn, načtěte stránku znovu."}), 409
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         ref = urlsplit(request.referrer or "")
         back = urlunsplit(("", "", ref.path, ref.query, "")) if ref.netloc == request.host else None
         return redirect(safe_next(back))

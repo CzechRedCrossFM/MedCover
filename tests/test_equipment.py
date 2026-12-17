@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.equipment import (
     EquipmentItem,
@@ -360,7 +359,10 @@ class TestEquipmentTypeEditExtended:
         )
         assert response.status_code == 302
         assert response.headers["Location"] == "/equipment/"
-        assert RECORD_MODIFIED_MSG.encode() in admin_client.get(response.headers["Location"]).data
+        assert (
+            "Záznam byl mezitím změněn, načtěte stránku znovu.".encode()
+            in admin_client.get(response.headers["Location"]).data
+        )
         with app.app_context():
             et = db.session.get(EquipmentType, type_id)
             assert (et.name, et.version) == ("Stale Type", version)
@@ -576,7 +578,10 @@ class TestEquipmentItemEdit:
         )
         assert response.status_code == 302
         assert response.headers["Location"] == "/equipment/items/"
-        assert RECORD_MODIFIED_MSG.encode() in admin_client.get(response.headers["Location"]).data
+        assert (
+            "Záznam byl mezitím změněn, načtěte stránku znovu.".encode()
+            in admin_client.get(response.headers["Location"]).data
+        )
         with app.app_context():
             item = db.session.get(EquipmentItem, item_id)
             assert (item.name, item.version) == ("Keep Name", version)
