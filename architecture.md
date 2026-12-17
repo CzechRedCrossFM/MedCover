@@ -722,6 +722,13 @@ When in doubt about the correct Czech UI label or English code name for a concep
     - **Privacy note:** Photos and phone numbers of all assignees are visible to everyone who can view the event detail, including External users. This was a deliberate product decision.
     - **Alternatives rejected:** inline `data:` URIs (no caching, bloats HTML); a separate photo table (overkill for 1:1 optional data); reusing `version` as the cache token (every profile edit would invalidate cached photos).
 
+- AD23 Shared Constants
+    - **Status:** Decided
+    - **Context:** Messages such as the optimistic-locking conflict text were collected in an app-wide `app/constants.py` and imported by routes and tests, and test modules kept adding module-level constants for strings used once. Each one adds an indirection the reader has to follow, while the text itself rarely changes and is easy to find with grep when it does.
+    - **Decision:** Do not create app-wide imported constants unless necessary. Write user-facing messages, log text and test expectations as literals where they are used, even when the same text appears in several places. Tests assert on the literal text, so an accidental wording change fails a test.
+    - **When a shared name is necessary:** the value must agree everywhere it is used for the app to behave correctly, e.g. a security limit enforced in several routes (`MIN_PASSWORD_LENGTH`), a database collation, token lifetimes or page sizes that tests compute against. Such values live in the module that owns them (`app/config.py` for app-wide settings), not in a catch-all constants module.
+    - **Not affected:** module-private constants used several times within one module, or ones that name a tuning value (timeouts, retry counts, sizes).
+
 MedCover is a standard three-tier web application:
 
 - **Frontend** — a browser-based web client accessed over the public Internet. Optimised for both desktop and mobile screens.
