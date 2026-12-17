@@ -12,7 +12,7 @@ from flask import Blueprint, Response, current_app, flash, redirect, render_temp
 from flask_login import login_user
 from flask_mail import Message
 
-from app.constants import MIN_PASSWORD_LENGTH
+from app.config import MIN_PASSWORD_LENGTH
 from app.extensions import db, mail
 from app.models.master_event import MasterEvent
 from app.models.role import ROLE_PERMISSIONS, Role

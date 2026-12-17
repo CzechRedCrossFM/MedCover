@@ -13,7 +13,6 @@ from flask import Blueprint, Response, abort, flash, redirect, render_template, 
 from flask_login import login_required
 from sqlalchemy import collate
 
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.equipment import EquipmentType, EventTemplateEquipmentPlan
 from app.models.event import EventTemplate, EventType
@@ -184,7 +183,7 @@ def edit(template_id: int) -> str | Response:
 
     if request.method == "POST":
         if check_version_conflict(tmpl, request.form.get("version")):
-            flash(RECORD_MODIFIED_MSG, "danger")
+            flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
             return render_template(
                 "templates/form.html",
                 template=tmpl,

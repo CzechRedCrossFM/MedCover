@@ -12,7 +12,6 @@ from sqlalchemy import collate, func
 from sqlalchemy.orm import raiseload, selectinload
 
 import app.mail as mailer
-from app.constants import RECORD_MODIFIED_MSG
 from app.event_log import event_log, event_snapshot
 from app.extensions import db
 from app.external_collaborators import external_visible_event_ids, filter_external_events
@@ -782,7 +781,7 @@ def edit(event_id: int) -> str | Response:
 
     if request.method == "POST":
         if check_version_conflict(event, request.form.get("version")):
-            flash(RECORD_MODIFIED_MSG, "danger")
+            flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
             return _render_edit()
         bind_form_version(event, request.form.get("version"))
 

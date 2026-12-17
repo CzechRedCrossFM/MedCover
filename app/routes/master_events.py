@@ -24,7 +24,6 @@ from flask_login import current_user, login_required
 from sqlalchemy import collate
 
 import app.mail as mailer
-from app.constants import RECORD_MODIFIED_MSG
 from app.extensions import db
 from app.models.assignment import Assignment
 from app.models.event import Event, EventSpot, EventStatus
@@ -162,7 +161,7 @@ def edit(me_id: int) -> str | Response:
 
     if request.method == "POST":
         if check_version_conflict(me, request.form.get("version")):
-            flash(RECORD_MODIFIED_MSG, "danger")
+            flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
             return render_template("master_events/edit.html", me=me, coordinators=coordinators)
         bind_form_version(me, request.form.get("version"))
 
