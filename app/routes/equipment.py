@@ -555,7 +555,7 @@ def item_mark_available(item_id: int) -> Response:
         "edit",
         "EquipmentItem",
         str(item.id),
-        f"Položka '{item.name}' {'plánovaný servis zrušen' if was_future else 'vrácena na sklad (dostupná)'}",
+        f"Položka '{item.name}' {'plánovaný servis zrušen' if was_future else 'vrácena (dostupná)'}",
     )
     if (resp := commit_or_stale(url_for("equipment.items"))) is not None:
         return resp

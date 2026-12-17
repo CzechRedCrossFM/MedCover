@@ -914,7 +914,7 @@ class TestFutureMaintenanceCancellation:
             assert item.version == version + 1
         (entry,) = _audits(app, item_id)
         assert entry.action_type == "edit"
-        assert "vrácena na sklad (dostupná)" in entry.summary
+        assert "vrácena (dostupná)" in entry.summary
 
     def test_mark_available_stale_commit(self, app, admin_client):
         type_id = _make_type(app)
