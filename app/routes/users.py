@@ -11,8 +11,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import collate
 from sqlalchemy.orm import selectinload
 
-from app.config import INVITE_TOKEN_HOURS
-from app.constants import MIN_PASSWORD_LENGTH, RECORD_MODIFIED_MSG
+from app.config import INVITE_TOKEN_HOURS, MIN_PASSWORD_LENGTH
 from app.extensions import db
 from app.mail import _base_context, send_account_activated
 from app.models.assignment import Assignment
@@ -142,7 +141,7 @@ def profile() -> str | Response:
 
 def _update_profile(user: UserAccount) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(url_for("users.profile"))
     bind_form_version(user, request.form.get("version"))
     before: dict[str, Any] = {"name": user.name, "phone": user.phone}
@@ -171,7 +170,7 @@ def _preferences_snapshot(user: UserAccount) -> dict[str, Any]:
 
 def _update_preferences(user: UserAccount) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(url_for("users.profile"))
     bind_form_version(user, request.form.get("version"))
     before = _preferences_snapshot(user)
@@ -224,7 +223,7 @@ def _read_upload(field: str, max_bytes: int) -> bytes | None:
 
 def _upload_signature(user: UserAccount) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(url_for("users.profile"))
     bind_form_version(user, request.form.get("version"))
     raw = _read_upload("signature", MAX_UPLOAD_BYTES)
@@ -254,7 +253,7 @@ def _upload_signature(user: UserAccount) -> Response:
 
 def _remove_signature(user: UserAccount) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(url_for("users.profile"))
     bind_form_version(user, request.form.get("version"))
     if user.signature_mimetype is None:
@@ -291,7 +290,7 @@ def signature_preview() -> Response:
 
 def _store_profile_photo(user: UserAccount, back_url: str) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(back_url)
     bind_form_version(user, request.form.get("version"))
     raw = _read_upload("photo", PHOTO_MAX_UPLOAD_BYTES)
@@ -325,7 +324,7 @@ def _store_profile_photo(user: UserAccount, back_url: str) -> Response:
 
 def _clear_profile_photo(user: UserAccount, back_url: str) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(back_url)
     bind_form_version(user, request.form.get("version"))
     if user.profile_photo_token is None:
@@ -386,7 +385,7 @@ def photo_remove(user_id: uuid.UUID) -> Response:
 
 def _change_password(user: UserAccount) -> Response:
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(url_for("users.profile"))
     bind_form_version(user, request.form.get("version"))
     current_pw = request.form.get("current_password", "")
@@ -668,7 +667,7 @@ def save_user(user_id: uuid.UUID) -> Response:
     user = get_or_404(UserAccount, user_id)
 
     if check_version_conflict(user, request.form.get("version")):
-        flash(RECORD_MODIFIED_MSG, "danger")
+        flash("Záznam byl mezitím změněn, načtěte stránku znovu.", "danger")
         return redirect(url_for("users.detail", user_id=user_id))
     bind_form_version(user, request.form.get("version"))
 
