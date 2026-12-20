@@ -1326,9 +1326,9 @@ pytest-cov==7.1.0 \
     --hash=sha256:30674f2b5f6351aa09702a9c8c364f6a01c27aae0c1366ae8016160d1efc56b2 \
     --hash=sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678
     # via -r requirements-dev.in
-pytest-env==1.8.8 \
-    --hash=sha256:5ff0688eb64b43edc4e0a3b2c3e7931f76a5f2859d755ae9ddfe10851e41ceef \
-    --hash=sha256:fa2ca73225081b7c926be23ca77716427377ea898afcaa02ca25d50a6e94f816
+pytest-env==1.10.2 \
+    --hash=sha256:1c6fe76c7d3167097d48bce38f682d87a20eaa3669e544abba971e1f99692308 \
+    --hash=sha256:2f069bf77b6924ba7c70b2f9bccf51d76220b924daabde09b2e836bae0befa53
     # via -r requirements-dev.in
 pytest-xdist==3.8.0 \
     --hash=sha256:202ca578cfeb7370784a8c33d6d05bc6e13b4f25b5053c30a152269fd10f0b88 \
