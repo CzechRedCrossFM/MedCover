@@ -637,9 +637,9 @@ holidays==0.110 \
     --hash=sha256:9ba73c050a080ba9987b493973f6c1e8cd549963734638078ba47623db4d52fc \
     --hash=sha256:cac1b5839d2a3a64175c87112218dc1e84a4ea55bab37b2d8290bae57e9ae046
     # via -r requirements.in
-icalendar==7.3.2 \
-    --hash=sha256:f15380927aed4318860e001c03b543c48578c73aec46e2d384c5d0802082b808 \
-    --hash=sha256:f95ce4ff8f41d8ad9ca253a676ef40c672abd3774458d197c215055a0d805cc4
+icalendar==7.3.3 \
+    --hash=sha256:816a74360ad679c93d2c1db00a44d30cef490f4c3d8d62e4d0e40bd5d1cd5082 \
+    --hash=sha256:8bc797aab033668a20228951b8106f01cdc5f4ceb44f48df9f3a303c5ad4a278
     # via -r requirements.in
 identify==2.6.20 \
     --hash=sha256:6a16b69b93187244e0548cbfd25b3e4a6f9a7a2ad784625c3bec2b8d27b81aaa \
