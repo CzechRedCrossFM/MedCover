@@ -1217,6 +1217,7 @@ pluggy==1.7.0 \
     # via
     #   pytest
     #   pytest-cov
+    #   pytest-xdist
     #   tox
 pre-commit==4.7.0 \
     --hash=sha256:1f3deee12b914c8fa184bd2b5953391c2e4f36763e403d4a23dc9983fa7c6e86 \
@@ -1330,9 +1331,9 @@ pytest-env==1.10.2 \
     --hash=sha256:1c6fe76c7d3167097d48bce38f682d87a20eaa3669e544abba971e1f99692308 \
     --hash=sha256:2f069bf77b6924ba7c70b2f9bccf51d76220b924daabde09b2e836bae0befa53
     # via -r requirements-dev.in
-pytest-xdist==3.8.0 \
-    --hash=sha256:202ca578cfeb7370784a8c33d6d05bc6e13b4f25b5053c30a152269fd10f0b88 \
-    --hash=sha256:7e578125ec9bc6050861aa93f2d59f1d8d085595d6551c2c90b6f4fad8d3a9f1
+pytest-xdist==3.9.0 \
+    --hash=sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8 \
+    --hash=sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186
     # via -r requirements-dev.in
 python-dateutil==4.0.0 \
     --hash=sha256:a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c \
