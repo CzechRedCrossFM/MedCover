@@ -470,3 +470,13 @@ tr.table-warning {
 
 /* Event detail change log: compact, small print */
 .event-log { font-size: .75rem; line-height: 1.2; }
+
+/* A wrapping badge would otherwise shrink to its longest word, making the row tall. */
+.item-unavail-badge {
+  min-width: 8rem;
+}
+
+/* flatpickr's altInput copies only the class list, so width must be a class. */
+.item-date-input {
+  width: 7.5rem;
+}

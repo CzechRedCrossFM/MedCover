@@ -35,3 +35,6 @@ def test_labels_have_for_attribute(logged_in_page, base_url, path):
             f"Label '{label.inner_text()[:40]}' on {path} has for='{for_value}' "
             f"but no element with id='{for_value}' exists"
         )
+        assert (
+            target.first.get_attribute("type") != "hidden"
+        ), f"Label '{label.inner_text()[:40]}' on {path} points at hidden input id='{for_value}'"
