@@ -596,6 +596,26 @@ class TestEventDetail:
         )
         assert re.search(pattern, response.get_data(as_text=True))
 
+    def test_contact_and_description_link_phone_numbers_and_emails(self, app, admin_client):
+        event_id = _make_event_in_status(app)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            event.contact_person = "Jana <recepce>: +420 777 123 456, 777123456@example.cz"
+            event.description = "Na místě: 606 123 456 nebo pomoc@example.cz."
+            db.session.commit()
+
+        response = admin_client.get(f"/events/{event_id}")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert (
+            'Jana &lt;recepce&gt;: <a href="tel:+420777123456">+420 777 123 456</a>, '
+            '<a href="mailto:777123456@example.cz">777123456@example.cz</a>'
+        ) in html
+        assert (
+            'Na místě: <a href="tel:606123456">606 123 456</a> nebo '
+            '<a href="mailto:pomoc@example.cz">pomoc@example.cz</a>.'
+        ) in html
+
     def test_event_detail_loads(self, app, admin_client):
         me_id = _make_master_event(app)
         rp_qual_id = _make_rp_qual(app)
