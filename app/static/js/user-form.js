@@ -37,7 +37,7 @@
       input.classList.remove('is-invalid');
       return true;
     }
-    var ok = val.length >= 8;
+    var ok = val.length >= input.minLength;
     input.classList.toggle('is-invalid', !ok);
     return ok;
   }
