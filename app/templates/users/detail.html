@@ -141,7 +141,8 @@
               Nové heslo {{ help_icon("Ponechte prázdné, pokud heslo neměníte. Heslo musí mít alespoň "~ min_password_length ~" znaků.") }}
             </label>
             <input class="form-control" type="password" id="new_password" name="new_password"
-                   autocomplete="new-password" placeholder="Nové heslo (min. {{ min_password_length }} znaků)">
+                   autocomplete="new-password" placeholder="Nové heslo (min. {{ min_password_length }} znaků)"
+                   minlength="{{ min_password_length }}">
             <div class="invalid-feedback">Heslo musí mít alespoň {{ min_password_length }} znaků.</div>
           </div>
         </div>
