@@ -38,7 +38,8 @@ from app.signature import (
 )
 from app.utils import (
     CS_COLLATION,
-    ascii_digits,
+    EMAIL_RE_VALIDATE,
+    PHONE_RE_VALIDATE,
     audit,
     bind_form_version,
     check_version_conflict,
@@ -48,6 +49,7 @@ from app.utils import (
     external_url_for,
     get_or_404,
     last_page_redirect,
+    normalize_phone,
     order_by_nulls_last,
     page_arg,
     require_permission,
@@ -58,26 +60,11 @@ users_bp = Blueprint("users", __name__, url_prefix="/users")
 _PAGE_SIZE = 30
 PHOTO_CACHE_SECONDS = 86400
 
-# Phone: 9 bare digits, OR +/00 followed by 10-15 digits (spaces stripped before check).
-# ASCII digits only: \d would also accept e.g. full-width or Arabic-Indic digits.
-_PHONE_RE = re.compile(r"^[0-9]{9}$|^(\+|00)[0-9]{10,15}$")
-# Email: basic structural check — local@domain.tld
-_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-def _normalize_phone(raw: str) -> str:
-    """Submitted phone with surrounding whitespace removed and Unicode digits as ASCII.
-
-    Numbers saved before validation became ASCII-only may hold e.g. full-width digits;
-    converting them here lets such a profile be saved again unchanged.
-    """
-    return ascii_digits(raw.strip())
-
 
 def _validate_phone(raw: str) -> bool:
     """Return True if raw phone is empty (optional) or matches allowed formats."""
     stripped = raw.strip().replace(" ", "")
-    return stripped == "" or bool(_PHONE_RE.match(stripped))
+    return stripped == "" or bool(PHONE_RE_VALIDATE.match(stripped))
 
 
 # ── Own profile ───────────────────────────────────────────────────────────────
@@ -151,7 +138,7 @@ def _update_profile(user: UserAccount) -> Response:
             flash("Jméno nesmí být prázdné.", "danger")
             return redirect(url_for("users.profile"))
         user.name = name
-    phone_normalized = _normalize_phone(request.form.get("phone", ""))
+    phone_normalized = normalize_phone(request.form.get("phone", ""))
     if not _validate_phone(phone_normalized):
         flash("Neplatný formát telefonního čísla.", "danger")
         return redirect(url_for("users.profile"))
@@ -527,12 +514,12 @@ def create_user() -> str | Response:
 
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip().lower()
-    phone_normalized = _normalize_phone(request.form.get("phone", ""))
+    phone_normalized = normalize_phone(request.form.get("phone", ""))
 
     if not name:
         flash("Jméno nesmí být prázdné.", "danger")
         return render_template("users/create.html", all_roles=all_roles, all_qualifications=all_qualifications)
-    if not email or not _EMAIL_RE.match(email):
+    if not email or not EMAIL_RE_VALIDATE.match(email):
         flash("Zadejte platný e-mail.", "danger")
         return render_template("users/create.html", all_roles=all_roles, all_qualifications=all_qualifications)
     if not _validate_phone(phone_normalized):
@@ -674,7 +661,7 @@ def save_user(user_id: uuid.UUID) -> Response:
     # ── Basic info ──────────────────────────────────────────────────────────
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip().lower()
-    phone_normalized = _normalize_phone(request.form.get("phone", ""))
+    phone_normalized = normalize_phone(request.form.get("phone", ""))
 
     if not name:
         flash("Jméno nesmí být prázdné.", "danger")
@@ -991,7 +978,7 @@ def create_invite() -> str | Response:
             part.strip().lower() for part in re.split(r"[,;\r\n]+", request.form.get("email", "")) if part.strip()
         )
     )
-    invalid = [email for email in emails if len(email) > 255 or not _EMAIL_RE.fullmatch(email)]
+    invalid = [email for email in emails if len(email) > 255 or not EMAIL_RE_VALIDATE.fullmatch(email)]
     if not emails or invalid:
         flash(
             "Zadejte platnou e-mailovou adresu." + (f" Neplatné adresy: {', '.join(invalid)}" if invalid else ""),

@@ -1,5 +1,6 @@
 """Shared utility helpers for the MedCover application."""
 
+import re
 import unicodedata
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
@@ -10,6 +11,8 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from flask import abort, flash, redirect, request, url_for
 from flask_login import current_user
+from jinja2.utils import urlize
+from markupsafe import Markup
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.exc import StaleDataError
 from werkzeug.wrappers import Response
@@ -456,3 +459,56 @@ def tel_href(phone: str | None) -> str:
     digits = "".join(ch for ch in ascii_digits(phone or "") if ch in "0123456789")
     dialable = f"+{digits}" if (phone or "").lstrip().startswith("+") else digits
     return dialable if any(ch.isdigit() for ch in dialable) else ""
+
+
+# ── Phone and e-mail validators, normalizers and linkers ─────────────────────────────────────────────
+
+
+# Phone: 9 bare digits, OR +/00 followed by 10-15 digits (spaces stripped before check).
+# ASCII digits only: \d would also accept e.g. full-width or Arabic-Indic digits.
+PHONE_RE_VALIDATE = re.compile(r"^[0-9]{9}$|^(\+|00)[0-9]{10,15}$")
+# Match whole numeric runs so a longer identifier cannot yield a partial phone number.
+PHONE_RE_SEARCH = re.compile(r"(?<![\w+])\+?[0-9]+(?:[ \u00a0]+[0-9]+)*(?!\w)")
+# Email: basic structural check — local@domain.tld
+EMAIL_RE_VALIDATE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def normalize_phone(raw: str) -> str:
+    """Submitted phone with surrounding whitespace removed and Unicode digits as ASCII.
+
+    Numbers saved before validation became ASCII-only may hold e.g. full-width digits;
+    converting them here lets such a profile be saved again unchanged.
+    """
+    return ascii_digits(raw.strip())
+
+
+def add_tel_links(text: str) -> Markup:
+    """Link phone numbers in plain text, preserving their displayed formatting."""
+    parts = []
+    previous_end = 0
+    for match in PHONE_RE_SEARCH.finditer(text):
+        phone = match.group()
+        target = tel_href(phone)
+        if not PHONE_RE_VALIDATE.fullmatch(target):
+            continue
+        parts.append(text[previous_end : match.start()])
+        parts.append(Markup('<a href="tel:{}">{}</a>').format(target, phone))
+        previous_end = match.end()
+
+    parts.append(text[previous_end:])
+    return Markup("").join(parts)
+
+
+def link_contacts(text: str) -> Markup:
+    """Link web URLs and emails with urlize, then link phones in the remaining text."""
+    parts = []
+    end = 0
+    for word in re.finditer(r"\S+", text):
+        linked = urlize(word.group(), target="_blank", rel="noopener noreferrer")
+        if "<a " not in linked:
+            continue
+        parts.append(add_tel_links(text[end : word.start()]))
+        parts.append(Markup(linked))
+        end = word.end()
+    parts.append(add_tel_links(text[end:]))
+    return Markup("").join(parts)

@@ -245,7 +245,7 @@
       <div class="card-body">
         <h6 class="card-subtitle text-muted mb-2">Místo a kontakt</h6>
         {% if event.address %}<p class="mb-1"><strong>Adresa:</strong> {{ event.address }}</p>{% endif %}
-        {% if event.contact_person %}<p class="mb-0"><strong>Kontakt:</strong> {{ event.contact_person }}</p>{% endif %}
+        {% if event.contact_person %}<p class="mb-0"><strong>Kontakt:</strong> {{ event.contact_person | link_contacts }}</p>{% endif %}
       </div>
     </div>
   </div>
@@ -253,7 +253,7 @@
 </div>
 
 {% if event.description %}
-  <p class="text-muted">{{ event.description | urlize(target='_blank', rel='noopener noreferrer') }}</p>
+  <p class="text-muted">{{ event.description | link_contacts }}</p>
 {% endif %}
 
 {% if event.staffing_mode == 'CONDITIONS' %}
