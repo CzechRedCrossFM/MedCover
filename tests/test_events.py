@@ -616,6 +616,23 @@ class TestEventDetail:
             '<a href="mailto:pomoc@example.cz">pomoc@example.cz</a>.'
         ) in html
 
+    def test_phone_links_keep_number_boundaries(self, app, admin_client):
+        event_id = _make_event_in_status(app)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            event.contact_person = "+420 777 123 456 9:00-17:00, 777123456 606123456"
+            event.description = "00421 90 5123 456, +421-905123456"
+            db.session.commit()
+
+        response = admin_client.get(f"/events/{event_id}")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert (
+            '<a href="tel:+420777123456">+420 777 123 456</a> 9:00-17:00, '
+            '<a href="tel:777123456">777123456</a> <a href="tel:606123456">606123456</a>'
+        ) in html
+        assert '<a href="tel:00421905123456">00421 90 5123 456</a>, +421-905123456' in html
+
     def test_event_detail_loads(self, app, admin_client):
         me_id = _make_master_event(app)
         rp_qual_id = _make_rp_qual(app)

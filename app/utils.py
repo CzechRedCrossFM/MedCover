@@ -464,11 +464,15 @@ def tel_href(phone: str | None) -> str:
 # ── Phone and e-mail validators, normalizers and linkers ─────────────────────────────────────────────
 
 
-# Phone: 9 bare digits, OR +/00 followed by 10-15 digits (spaces stripped before check).
-# ASCII digits only: \d would also accept e.g. full-width or Arabic-Indic digits.
-PHONE_RE_VALIDATE = re.compile(r"^[0-9]{9}$|^(\+|00)[0-9]{10,15}$")
-# Match whole numeric runs so a longer identifier cannot yield a partial phone number.
-PHONE_RE_SEARCH = re.compile(r"(?<![\w+])\+?[0-9]+(?:[ \u00a0]+[0-9]+)*(?!\w)")
+# Czech numbers have nine national digits. Other international numbers may vary in length.
+PHONE_RE_VALIDATE = re.compile(r"[0-9]{9}|(?:\+|00)(?:420[0-9]{9}|(?!420)[1-9][0-9]{9,14})")
+# Nine national digits, optionally preceded by + or 00 and a three-digit country code.
+PHONE_RE_SEARCH = re.compile(
+    r"(?<![\w+])(?<![0-9]-)"
+    r"(?:(?:\+|0[ \u00a0]*0)[ \u00a0]*[1-9](?:[ \u00a0]*[0-9]){2}[ \u00a0]*)?"
+    r"[0-9](?:[ \u00a0]*[0-9]){8}"
+    r"(?!\w|-[0-9])"
+)
 # Email: basic structural check — local@domain.tld
 EMAIL_RE_VALIDATE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 

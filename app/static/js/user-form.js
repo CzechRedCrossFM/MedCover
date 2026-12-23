@@ -1,6 +1,6 @@
 /* Phone, email, name and password field validation — used on user detail, profile and create pages. */
 (function () {
-  var PHONE_RE = /^\d{9}$|^(\+|00)\d{10,15}$/;
+  var PHONE_RE = /^(?:\d{9}|(?:\+|00)(?:420\d{9}|(?!420)[1-9]\d{9,14}))$/;
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function validatePhone(input) {

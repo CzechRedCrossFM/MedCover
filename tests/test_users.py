@@ -989,6 +989,8 @@ INVALID_PHONES = [
     "abc",
     "12345678",  # 8 digits — too short
     "+420 abc 123",
+    "+420 777 123 456 9",  # Czech number with an extra digit
+    "00420 777 123 45",  # Czech number missing a digit
     "123-456-789",  # hyphens not allowed
     "phone: 123",
     "123 456 789 0",  # extra digit
