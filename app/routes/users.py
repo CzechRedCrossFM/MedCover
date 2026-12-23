@@ -64,7 +64,7 @@ PHOTO_CACHE_SECONDS = 86400
 def _validate_phone(raw: str) -> bool:
     """Return True if raw phone is empty (optional) or matches allowed formats."""
     stripped = raw.strip().replace(" ", "")
-    return stripped == "" or bool(PHONE_RE_VALIDATE.match(stripped))
+    return stripped == "" or bool(PHONE_RE_VALIDATE.fullmatch(stripped))
 
 
 # ── Own profile ───────────────────────────────────────────────────────────────
