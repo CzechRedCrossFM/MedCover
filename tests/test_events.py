@@ -633,6 +633,24 @@ class TestEventDetail:
         ) in html
         assert '<a href="tel:00421905123456">00421 90 5123 456</a>, +421-905123456' in html
 
+    def test_international_phone_links_keep_the_full_number(self, app, admin_client):
+        event_id = _make_event_in_status(app)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            event.contact_person = "+49 905123456 09:00-17:00, 0049 123 456 789 606123456"
+            event.description = "+1 555 123 456, +49 1234567890123, +49 1234567 123456789"
+            db.session.commit()
+
+        response = admin_client.get(f"/events/{event_id}")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert '<a href="tel:+49905123456">+49 905123456</a> 09:00-17:00' in html
+        assert ('<a href="tel:0049123456789">0049 123 456 789</a> <a href="tel:606123456">606123456</a>') in html
+        assert (
+            '<a href="tel:+1555123456">+1 555 123 456</a>, '
+            '<a href="tel:+491234567890123">+49 1234567890123</a>, +49 1234567 123456789'
+        ) in html
+
     def test_event_detail_loads(self, app, admin_client):
         me_id = _make_master_event(app)
         rp_qual_id = _make_rp_qual(app)
