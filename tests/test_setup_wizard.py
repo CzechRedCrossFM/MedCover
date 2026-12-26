@@ -1,3 +1,4 @@
+from email import message_from_bytes, policy
 from unittest.mock import patch
 
 import pytest
@@ -27,7 +28,7 @@ _SMTP_FORM = {
     "smtp_use_tls": "on",
     "smtp_username": "odesilatel@example.com",
     "smtp_password": "tajne-heslo",
-    "smtp_default_sender": "MedCover <odesilatel@example.com>",
+    "smtp_default_sender": "medcover@example.com",
 }
 
 
@@ -36,6 +37,18 @@ def setup_mode(app):
     with app.app_context():
         get_settings().setup_complete = False
         db.session.commit()
+
+
+@pytest.fixture
+def smtp(app, preserve_mail_config):
+    app.config["MAIL_SUPPRESS_SEND"] = False
+    with patch("flask_mail.smtplib.SMTP") as smtp_class:
+        yield smtp_class
+
+
+def _smtp_steps(smtp) -> list[str]:
+    calls = [name for name, _, _ in smtp.return_value.method_calls]
+    return ["connect"] * smtp.call_count + [c for c in calls if c in ("starttls", "login", "sendmail")]
 
 
 def _user_count(app) -> int:
@@ -124,7 +137,7 @@ def test_step2_saves_all_fields(app, client, setup_mode):
             2525,
             True,
             "odesilatel@example.com",
-            "MedCover <odesilatel@example.com>",
+            "medcover@example.com",
             "tajne-heslo",
         )
         assert s.smtp_password_enc != "tajne-heslo"
@@ -167,23 +180,41 @@ class TestStep2TestEmail:
         assert "Před odesláním testovacího e-mailu vyplňte SMTP nastavení." in resp.get_data(as_text=True)
         send.assert_not_called()
 
-    def test_sends_to_smtp_username(self, client, setup_mode):
-        with patch("app.routes.setup.mail.send") as send:
-            resp = client.post("/setup/step2", data={**_SMTP_FORM, "action": "test"})
-        assert resp.status_code == 200
-        assert "Testovací e-mail byl odeslán." in resp.get_data(as_text=True)
-        send.assert_called_once()
-        msg = send.call_args.args[0]
-        assert msg.recipients == ["odesilatel@example.com"]
-        assert msg.subject == "MedCover — testovací e-mail"
-
-    def test_send_failure_is_flashed(self, client, setup_mode):
-        with patch("app.routes.setup.mail.send", side_effect=Exception("boom")):
-            resp = client.post("/setup/step2", data={**_SMTP_FORM, "action": "test"})
+    def test_sends_through_submitted_smtp_server(self, client, setup_mode, smtp):
+        resp = client.post("/setup/step2", data={**_SMTP_FORM, "action": "test"})
         assert resp.status_code == 200
         body = resp.get_data(as_text=True)
-        assert "Odeslání se nezdařilo: boom" in body
+        assert "Odeslání se nezdařilo" not in body
+        assert "Testovací e-mail byl odeslán." in body
+
+        assert _smtp_steps(smtp) == ["connect", "starttls", "login", "sendmail"]
+        smtp.assert_called_once_with("smtp.example.com", 2525)
+        host = smtp.return_value
+        host.login.assert_called_once_with("odesilatel@example.com", "tajne-heslo")
+        sender, recipients, raw = host.sendmail.call_args.args[:3]
+        assert sender == "medcover@example.com"
+        assert recipients == ["odesilatel@example.com"]
+        assert message_from_bytes(raw, policy=policy.default)["subject"] == "MedCover — testovací e-mail"
+
+    @pytest.mark.parametrize(
+        ("failing_step", "expected_steps"),
+        [
+            ("connect", ["connect"]),
+            ("starttls", ["connect", "starttls"]),
+            ("login", ["connect", "starttls", "login"]),
+            ("sendmail", ["connect", "starttls", "login", "sendmail"]),
+        ],
+    )
+    def test_smtp_failure_is_flashed(self, client, setup_mode, smtp, failing_step, expected_steps):
+        target = smtp if failing_step == "connect" else getattr(smtp.return_value, failing_step)
+        target.side_effect = OSError(f"{failing_step} failed")
+
+        resp = client.post("/setup/step2", data={**_SMTP_FORM, "action": "test"})
+        assert resp.status_code == 200
+        body = resp.get_data(as_text=True)
+        assert f"Odeslání se nezdařilo: {failing_step} failed" in body
         assert "Testovací e-mail byl odeslán." not in body
+        assert _smtp_steps(smtp) == expected_steps
 
 
 @pytest.mark.parametrize(
