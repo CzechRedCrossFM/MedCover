@@ -596,6 +596,61 @@ class TestEventDetail:
         )
         assert re.search(pattern, response.get_data(as_text=True))
 
+    def test_contact_and_description_link_phone_numbers_and_emails(self, app, admin_client):
+        event_id = _make_event_in_status(app)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            event.contact_person = "Jana <recepce>: +420 777 123 456, 777123456@example.cz"
+            event.description = "Na místě: 606 123 456 nebo pomoc@example.cz."
+            db.session.commit()
+
+        response = admin_client.get(f"/events/{event_id}")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert (
+            'Jana &lt;recepce&gt;: <a href="tel:+420777123456">+420 777 123 456</a>, '
+            '<a href="mailto:777123456@example.cz">777123456@example.cz</a>'
+        ) in html
+        assert (
+            'Na místě: <a href="tel:606123456">606 123 456</a> nebo '
+            '<a href="mailto:pomoc@example.cz">pomoc@example.cz</a>.'
+        ) in html
+
+    def test_phone_links_keep_number_boundaries(self, app, admin_client):
+        event_id = _make_event_in_status(app)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            event.contact_person = "+420 777 123 456 9:00-17:00, 777123456 606123456"
+            event.description = "00421 90 5123 456, +421-905123456"
+            db.session.commit()
+
+        response = admin_client.get(f"/events/{event_id}")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert (
+            '<a href="tel:+420777123456">+420 777 123 456</a> 9:00-17:00, '
+            '<a href="tel:777123456">777123456</a> <a href="tel:606123456">606123456</a>'
+        ) in html
+        assert '<a href="tel:00421905123456">00421 90 5123 456</a>, +421-905123456' in html
+
+    def test_international_phone_links_keep_the_full_number(self, app, admin_client):
+        event_id = _make_event_in_status(app)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            event.contact_person = "+49 905123456 09:00-17:00, 0049 123 456 789 606123456"
+            event.description = "+1 555 123 456, +49 1234567890123, +49 1234567 123456789"
+            db.session.commit()
+
+        response = admin_client.get(f"/events/{event_id}")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert '<a href="tel:+49905123456">+49 905123456</a> 09:00-17:00' in html
+        assert ('<a href="tel:0049123456789">0049 123 456 789</a> <a href="tel:606123456">606123456</a>') in html
+        assert (
+            '<a href="tel:+1555123456">+1 555 123 456</a>, '
+            '<a href="tel:+491234567890123">+49 1234567890123</a>, +49 1234567 123456789'
+        ) in html
+
     def test_event_detail_loads(self, app, admin_client):
         me_id = _make_master_event(app)
         rp_qual_id = _make_rp_qual(app)
