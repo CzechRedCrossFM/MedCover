@@ -110,7 +110,8 @@ jobs:
           audit_status=0
           for requirements in requirements*.txt; do
             echo "::group::${requirements}"
-            pip-audit --strict --require-hashes --disable-pip -r "$requirements" || audit_status=1
+            # No fixed Pillow release yet; we don't use ImageMath. Remove once fixed.
+            pip-audit --strict --require-hashes --disable-pip --ignore-vuln CVE-2026-137940 -r "$requirements" || audit_status=1
             echo "::endgroup::"
           done
           exit "$audit_status"
