@@ -23,13 +23,13 @@ azure-identity==1.27.1 \
     # via
     #   -r requirements-telemetry.in
     #   azure-monitor-opentelemetry-exporter
-azure-monitor-opentelemetry==1.8.12 \
-    --hash=sha256:37e4a71b8b2626417a54c5aa1448a26ccdbdee1082f80233e338817b3b62e624 \
-    --hash=sha256:f90fd05a2bb57a5c94a35886d675aa47f26af32c5c79441eae27e65c0a39b9d7
+azure-monitor-opentelemetry==1.8.13 \
+    --hash=sha256:3c2e5d08903c9b062ea267352a611e942467b5f67c7ddb34df333b545a2b72a0 \
+    --hash=sha256:9e6d199de561b97815c9fb67e6a500b1f272c5870c3cd1a5c469c707817468af
     # via -r requirements-telemetry.in
-azure-monitor-opentelemetry-exporter==1.0.0b59 \
-    --hash=sha256:0dfaec6b1aada54a4c8f4572fd1e1da67609459caf418298b5d91b4c67c0282e \
-    --hash=sha256:e831b74132fb899e640cddbb340f0fbfe11937f788715ce3f0acd120c8e91227
+azure-monitor-opentelemetry-exporter==1.0.0b61 \
+    --hash=sha256:4f089ff78b09c03b4441fba3b8dce5ff1e82eb4ac6d076dbac0ed1626abbb1fb \
+    --hash=sha256:ef834d47698e6930f5f0cc3e267ad3eec17f4054b6a8c1d798520a4d94a78bea
     # via azure-monitor-opentelemetry
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
