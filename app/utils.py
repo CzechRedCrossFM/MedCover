@@ -469,6 +469,8 @@ PHONE_RE_VALIDATE = re.compile(r"[0-9]{9}|(?:\+|00)(?:420[0-9]{9}|(?!420)[1-9][0
 _PHONE_SPACE = r"[ \u00a0]"
 _GROUPED_PHONE = rf"[0-9]{{3}}(?:{_PHONE_SPACE}[0-9]{{3}}){{2}}"
 _INTL_PHONE = rf"(?:\+|00)(?:[1-9][0-9]{{0,2}}{_PHONE_SPACE}(?:{_GROUPED_PHONE}|[0-9]+)|[0-9]+)"
+# An extra triplet makes the format unsupported unless it starts another complete number.
+_EXTRA_PHONE_GROUP = re.compile(rf"{_PHONE_SPACE}(?!(?:{_GROUPED_PHONE}|{_INTL_PHONE})(?!\w))[0-9]{{3}}(?!\w)")
 # A bare prefix match lets the caller skip an unsupported international spelling.
 PHONE_RE_SEARCH = re.compile(
     rf"(?<![\w+])(?<![0-9]-)(?:(?:{_INTL_PHONE}|{_GROUPED_PHONE}|[0-9]{{9}})(?!\w|-[0-9])|\+|00)"
@@ -499,6 +501,9 @@ def add_tel_links(text: str) -> Markup:
         if not PHONE_RE_VALIDATE.fullmatch(target):
             if rejected := _UNSUPPORTED_INTL.match(text, match.start()):
                 position = rejected.end()
+            continue
+        if extra := _EXTRA_PHONE_GROUP.match(text, position):
+            position = extra.end()
             continue
         parts.append(text[previous_end : match.start()])
         parts.append(Markup('<a href="tel:{}">{}</a>').format(target, phone))
