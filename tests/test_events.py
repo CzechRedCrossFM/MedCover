@@ -641,7 +641,7 @@ class TestEventDetail:
         with app.app_context():
             event = db.session.get(Event, event_id)
             event.contact_person = "+49 905123456 09:00-17:00, 0049 123 456 789 606123456"
-            event.description = "+1 555 123 456, +49 1234567890123, +49 1234567 123456789"
+            event.description = "+1 555 123 456, +49 1234567890123, +49 1234567 123456789, +49 123 456 789 012"
             db.session.commit()
 
         response = admin_client.get(f"/events/{event_id}")
@@ -651,7 +651,7 @@ class TestEventDetail:
         assert ('<a href="tel:0049123456789">0049 123 456 789</a> <a href="tel:606123456">606123456</a>') in html
         assert (
             '<a href="tel:+1555123456">+1 555 123 456</a>, '
-            '<a href="tel:+491234567890123">+49 1234567890123</a>, +49 1234567 123456789'
+            '<a href="tel:+491234567890123">+49 1234567890123</a>, +49 1234567 123456789, +49 123 456 789 012'
         ) in html
 
     def test_event_detail_loads(self, app, admin_client):
