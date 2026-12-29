@@ -27,8 +27,16 @@ log = logging.getLogger(__name__)
 
 calendar_bp = Blueprint("calendar", __name__, url_prefix="/calendar")
 
-# Personal feed: exclude cancelled, completed, and archived events.
-_PERSONAL_EXCLUDED_STATUSES = {EventStatus.CANCELLED, EventStatus.COMPLETED}
+
+def _excluded_statuses(user: UserAccount) -> set[EventStatus]:
+    statuses = {EventStatus.CANCELLED}
+    if not user.has_permission("event.view_draft"):
+        statuses.add(EventStatus.DRAFT)
+    return statuses
+
+
+def _event_summary(event: Event) -> str:
+    return f"[Koncept] {event.name}" if event.status == EventStatus.DRAFT else event.name
 
 
 def _make_calendar(name: str, description: str) -> Calendar:
@@ -62,7 +70,7 @@ def _ical_response(cal: Calendar) -> Response:
 def feed(token: str) -> Response:
     """Return an iCal feed for the user identified by *token*.
 
-    Contains only events the user is assigned to (excluding cancelled,
+    Contains only visible events the user is assigned to (excluding cancelled,
     completed, and archived events).
     """
     user: UserAccount | None = db.session.scalar(sa.select(UserAccount).where(UserAccount.ical_token == token))
@@ -74,9 +82,7 @@ def feed(token: str) -> Response:
         .join(Assignment.event)
         .where(
             Assignment.user_id == user.id,
-            Event.status.notin_(
-                _PERSONAL_EXCLUDED_STATUSES | {EventStatus.DRAFT} if user.is_external else _PERSONAL_EXCLUDED_STATUSES
-            ),
+            Event.status.notin_(_excluded_statuses(user) | {EventStatus.COMPLETED}),
             Event.archived == sa.false(),
         )
         .options(selectinload(Assignment.event))  # type: ignore[arg-type]
@@ -90,7 +96,7 @@ def feed(token: str) -> Response:
 
         vevent = ICalEvent()
         vevent.add("uid", f"event-{event.id}@medcover")
-        vevent.add("summary", event.name)
+        vevent.add("summary", _event_summary(event))
         vevent.add("dtstart", event.start_datetime.astimezone(timezone.utc))
         vevent.add("dtend", event.end_datetime.astimezone(timezone.utc))
         vevent.add("dtstamp", datetime.now(timezone.utc))
@@ -115,7 +121,7 @@ def feed(token: str) -> Response:
 
 @calendar_bp.route("/all/<token>.ics")
 def feed_all(token: str) -> Response:
-    """Return an iCal feed with all non-archived events (except cancelled).
+    """Return visible, non-archived events (except cancelled).
 
     Includes completed events. Each entry shows status, spots with
     qualifications and assigned users, and the responsible person.
@@ -128,7 +134,7 @@ def feed_all(token: str) -> Response:
         sa.select(Event)
         .where(
             Event.archived == sa.false(),
-            Event.status != EventStatus.CANCELLED,
+            Event.status.notin_(_excluded_statuses(user)),
         )
         .options(
             selectinload(Event.spots)  # type: ignore[arg-type]
@@ -149,7 +155,7 @@ def feed_all(token: str) -> Response:
     for event in events:
         vevent = ICalEvent()
         vevent.add("uid", f"event-{event.id}@medcover")
-        vevent.add("summary", event.name)
+        vevent.add("summary", _event_summary(event))
         vevent.add("dtstart", event.start_datetime.astimezone(timezone.utc))
         vevent.add("dtend", event.end_datetime.astimezone(timezone.utc))
         vevent.add("dtstamp", datetime.now(timezone.utc))
