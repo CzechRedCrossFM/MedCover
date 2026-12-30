@@ -134,6 +134,44 @@ class TestAssignmentRelease:
 
 
 class TestAdminAssignment:
+    @pytest.mark.parametrize("route", ["event_detail", "master_event_table"])
+    def test_managed_spot_assignment_requires_qualifying_credential(self, app, admin_client, route):
+        event_id, spot_id = _make_event_with_spot(app)
+        with app.app_context():
+            target = _make_user("candidate@test.com", "Candidate", Role.MEMBER)
+            target_id = target.id
+            spot = db.session.get(EventSpot, spot_id)
+            substitute = Qualification(name="Substitute")
+            spot.required_qualifications = [Qualification(name="Required", parents=[substitute])]
+            db.session.commit()
+            substitute_id = substitute.id
+            me_id = spot.event.master_event_id
+
+        url = (
+            f"/assignments/assign/{spot_id}"
+            if route == "event_detail"
+            else f"/master-events/{me_id}/table/assign/{spot_id}"
+        )
+        response = admin_client.post(url, data={"user_id": str(target_id)}, follow_redirects=True)
+        if route == "event_detail":
+            assert "požadovanou kvalifikaci" in response.get_data(as_text=True)
+        else:
+            assert response.status_code == 409
+            assert "požadovanou kvalifikaci" in response.json["error"]
+
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            assert db.session.get(EventSpot, spot_id).assignment is None
+            assert event.filled_spots == 0
+            assert event.status == EventStatus.ASSIGNMENTS_OPEN
+            target = db.session.get(UserAccount, target_id)
+            target.qualifications.append(db.session.get(Qualification, substitute_id))
+            db.session.commit()
+
+        admin_client.post(url, data={"user_id": str(target_id)})
+        with app.app_context():
+            assert db.session.get(EventSpot, spot_id).assignment.user_id == target_id
+
     def test_assign_other_persists_confirmation_after_request(self, app, admin_client):
         event_id, spot_id = _make_event_with_spot(app)
         with app.app_context():
