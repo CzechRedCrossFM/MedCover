@@ -601,9 +601,16 @@ def _handle_shift_day(event: Event, value: str) -> Response:
     if delta_days not in (-1, 1):
         return jsonify({"ok": False, "error": "Povolené hodnoty: -1 nebo 1."}), 400
 
+    # A local day can be 23 or 25 hours, and only one endpoint may cross the transition.
+    delta = timedelta(days=delta_days)
+    start = (to_local(event.start_datetime) + delta).astimezone(timezone.utc)
+    end = (to_local(event.end_datetime) + delta).astimezone(timezone.utc)
+    if end <= start:
+        return jsonify({"ok": False, "error": "Konec musí být po začátku akce."}), 400
+
     before = {"start_datetime": event.start_datetime.isoformat(), "end_datetime": event.end_datetime.isoformat()}
-    event.start_datetime += timedelta(days=delta_days)
-    event.end_datetime += timedelta(days=delta_days)
+    event.start_datetime = start
+    event.end_datetime = end
     after = {"start_datetime": event.start_datetime.isoformat(), "end_datetime": event.end_datetime.isoformat()}
     event.version += 1
     audit(
