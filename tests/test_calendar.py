@@ -35,13 +35,17 @@ def _make_member(app, email: str = "ical_member@test.com") -> object:
 
 
 class TestICalFeed:
+    @staticmethod
+    def _url(token: str) -> str:
+        return f"/calendar/{token}.ics"
+
     def test_invalid_token_returns_404(self, client):
-        resp = client.get("/calendar/deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678.ics")
+        resp = client.get(self._url("deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678"))
         assert resp.status_code == 404
 
     def test_valid_token_returns_ics(self, app, client):
         user_id, token = _make_member(app)
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert "text/calendar" in resp.content_type
         assert b"BEGIN:VCALENDAR" in resp.data
@@ -53,7 +57,7 @@ class TestICalFeed:
 
         _assign_user(app, user_id, spot_id)
 
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"Active Event" in resp.data
 
@@ -64,7 +68,7 @@ class TestICalFeed:
 
         _assign_user(app, user_id, spot_id)
 
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"Cancelled Event" not in resp.data
 
@@ -75,7 +79,7 @@ class TestICalFeed:
 
         _assign_user(app, user_id, spot_id)
 
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"Completed Event" not in resp.data
 
@@ -84,7 +88,7 @@ class TestICalFeed:
         event_id, spot_id = _make_event_with_spot(app, status=EventStatus.ASSIGNMENTS_OPEN, name="UID Test Event")
         _assign_user(app, user_id, spot_id)
 
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert f"event-{event_id}@medcover".encode() in resp.data
 
     def test_location_included_when_set(self, app, client):
@@ -95,12 +99,12 @@ class TestICalFeed:
         )
         _assign_user(app, user_id, spot_id)
 
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert b"Brno" in resp.data
 
     def test_feed_empty_for_user_with_no_assignments(self, app, client):
         _, token = _make_member(app, "ical_empty@test.com")
-        resp = client.get(f"/calendar/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"VEVENT" not in resp.data
 
@@ -229,13 +233,17 @@ class TestICalFeedArchivedExclusion:
 class TestICalAllEventsFeed:
     """All-events feed tests."""
 
+    @staticmethod
+    def _url(token: str) -> str:
+        return f"/calendar/all/{token}.ics"
+
     def test_invalid_token_returns_404(self, client):
-        resp = client.get("/calendar/all/deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678.ics")
+        resp = client.get(self._url("deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678"))
         assert resp.status_code == 404
 
     def test_valid_token_returns_ics(self, app, client):
         _, token = _make_member_with_all_token(app, "ical_all_basic@test.com")
-        resp = client.get(f"/calendar/all/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert "text/calendar" in resp.content_type
         assert b"BEGIN:VCALENDAR" in resp.data
@@ -244,7 +252,7 @@ class TestICalAllEventsFeed:
         _, token = _make_member_with_all_token(app, "ical_all_active@test.com")
         _make_event_with_spot(app, status=EventStatus.ASSIGNMENTS_OPEN, name="All Feed Active")
 
-        resp = client.get(f"/calendar/all/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"All Feed Active" in resp.data
 
@@ -253,7 +261,7 @@ class TestICalAllEventsFeed:
         _, token = _make_member_with_all_token(app, "ical_all_completed@test.com")
         _make_event_with_spot(app, status=EventStatus.COMPLETED, name="All Feed Completed")
 
-        resp = client.get(f"/calendar/all/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"All Feed Completed" in resp.data
 
@@ -261,7 +269,7 @@ class TestICalAllEventsFeed:
         _, token = _make_member_with_all_token(app, "ical_all_cancelled@test.com")
         _make_event_with_spot(app, status=EventStatus.CANCELLED, name="All Feed Cancelled")
 
-        resp = client.get(f"/calendar/all/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"All Feed Cancelled" not in resp.data
 
@@ -291,7 +299,7 @@ class TestICalAllEventsFeed:
             db.session.add(event)
             db.session.commit()
 
-        resp = client.get(f"/calendar/all/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         assert b"All Feed Archived" not in resp.data
 
@@ -299,7 +307,7 @@ class TestICalAllEventsFeed:
         _, token = _make_member_with_all_token(app, "ical_all_desc@test.com")
         _make_event_with_spot(app, status=EventStatus.ASSIGNMENTS_OPEN, name="Desc Test Event")
 
-        resp = client.get(f"/calendar/all/{token}.ics")
+        resp = client.get(self._url(token))
         assert resp.status_code == 200
         data = resp.data.decode()
         assert "Stav:" in data

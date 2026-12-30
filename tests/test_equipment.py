@@ -309,13 +309,17 @@ class TestEquipmentTypeCreateExtended:
 
 
 class TestEquipmentTypeEditExtended:
+    @staticmethod
+    def _url(type_id: int) -> str:
+        return f"/equipment/types/{type_id}/edit"
+
     def test_get_returns_200(self, app, admin_client):
         type_id = _make_type(app)
-        response = admin_client.get(f"/equipment/types/{type_id}/edit")
+        response = admin_client.get(self._url(type_id))
         assert response.status_code == 200
 
     def test_404_for_missing_type(self, admin_client):
-        response = admin_client.get("/equipment/types/999999/edit")
+        response = admin_client.get(self._url(999999))
         assert response.status_code == 404
 
     def test_edit_duplicate_name_flashes(self, app, admin_client):
@@ -325,7 +329,7 @@ class TestEquipmentTypeEditExtended:
             et = db.session.get(EquipmentType, type_id)
             version = et.version
         response = admin_client.post(
-            f"/equipment/types/{type_id}/edit",
+            self._url(type_id),
             data={"name": "Type B", "version": str(version)},
             follow_redirects=True,
         )
@@ -337,7 +341,7 @@ class TestEquipmentTypeEditExtended:
         with app.app_context():
             version = db.session.get(EquipmentType, type_id).version
         response = admin_client.post(
-            f"/equipment/types/{type_id}/edit",
+            self._url(type_id),
             data={"name": "", "version": str(version)},
             follow_redirects=True,
         )
@@ -346,13 +350,13 @@ class TestEquipmentTypeEditExtended:
 
     def test_edit_member_forbidden(self, app, member_client):
         type_id = _make_type(app)
-        response = member_client.post(f"/equipment/types/{type_id}/edit", data={})
+        response = member_client.post(self._url(type_id), data={})
         assert response.status_code == 403
 
     def test_null_description_renders_empty_not_none(self, app, admin_client):
         """Regression for #84: NULL description must render as '' not 'None'."""
         type_id = _make_type(app)  # description is NULL by default
-        response = admin_client.get(f"/equipment/types/{type_id}/edit")
+        response = admin_client.get(self._url(type_id))
         body = response.data.decode()
         assert "None" not in body
 
@@ -364,7 +368,7 @@ class TestEquipmentTypeEditExtended:
             db.session.commit()
             version = et.version
         response = admin_client.post(
-            f"/equipment/types/{type_id}/edit",
+            self._url(type_id),
             data={"name": "Changed", "icon": "x" * 17, "version": str(version)},
         )
         assert response.status_code == 200
@@ -379,7 +383,7 @@ class TestEquipmentTypeEditExtended:
             version = db.session.get(EquipmentType, type_id).version
         response = _post_with_stale_commit(
             admin_client,
-            f"/equipment/types/{type_id}/edit",
+            self._url(type_id),
             data={"name": "Changed", "icon": "🎒", "version": str(version)},
         )
         assert response.status_code == 302
@@ -487,21 +491,25 @@ class TestEquipmentItemCreateExtended:
 
 
 class TestEquipmentItemEdit:
+    @staticmethod
+    def _url(item_id: int) -> str:
+        return f"/equipment/items/{item_id}/edit"
+
     def test_get_returns_200(self, app, admin_client):
         type_id = _make_type(app)
         item_id = _make_item(app, type_id)
-        response = admin_client.get(f"/equipment/items/{item_id}/edit")
+        response = admin_client.get(self._url(item_id))
         assert response.status_code == 200
 
     def test_404_for_missing_item(self, admin_client):
-        response = admin_client.get("/equipment/items/999999/edit")
+        response = admin_client.get(self._url(999999))
         assert response.status_code == 404
 
     def test_stale_version_flashes(self, app, admin_client):
         type_id = _make_type(app)
         item_id = _make_item(app, type_id)
         response = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={"name": "New", "type_id": str(type_id), "version": "999"},
             follow_redirects=True,
         )
@@ -514,7 +522,7 @@ class TestEquipmentItemEdit:
         with app.app_context():
             version = db.session.get(EquipmentItem, item_id).version
         response = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={"name": "", "type_id": str(type_id), "version": str(version)},
             follow_redirects=True,
         )
@@ -527,7 +535,7 @@ class TestEquipmentItemEdit:
         with app.app_context():
             version = db.session.get(EquipmentItem, item_id).version
         response = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={"name": "Renamed Item", "type_id": str(type_id), "version": str(version)},
             follow_redirects=False,
         )
@@ -538,14 +546,14 @@ class TestEquipmentItemEdit:
     def test_member_forbidden(self, app, member_client):
         type_id = _make_type(app)
         item_id = _make_item(app, type_id)
-        response = member_client.post(f"/equipment/items/{item_id}/edit", data={})
+        response = member_client.post(self._url(item_id), data={})
         assert response.status_code == 403
 
     def test_null_optional_fields_render_empty_not_none(self, app, admin_client):
         """Regression for #84: NULL optional fields must render as '' not 'None'."""
         type_id = _make_type(app)
         item_id = _make_item(app, type_id)  # serial_number/home_location/notes all NULL
-        response = admin_client.get(f"/equipment/items/{item_id}/edit")
+        response = admin_client.get(self._url(item_id))
         body = response.data.decode()
         assert "None" not in body
 
@@ -554,7 +562,7 @@ class TestEquipmentItemEdit:
         item_id = _make_item(app, type_id, "Keep Name")
         version = _version(app, item_id)
         response = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={"name": "Changed", "type_id": "", "version": str(version)},
         )
         assert response.status_code == 200
@@ -582,7 +590,7 @@ class TestEquipmentItemEdit:
         item_id = _make_item(app, type_id, "Keep Name")
         version = _version(app, item_id)
         response = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={"name": "Changed", "type_id": str(type_id), "version": str(version), **window},
         )
         assert response.status_code == 200
@@ -598,7 +606,7 @@ class TestEquipmentItemEdit:
         version = _version(app, item_id)
         response = _post_with_stale_commit(
             admin_client,
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={"name": "Changed", "type_id": str(type_id), "version": str(version)},
         )
         assert response.status_code == 302
@@ -616,16 +624,20 @@ class TestEquipmentItemEdit:
 
 
 class TestEquipmentItemDeleteExtended:
+    @staticmethod
+    def _url(item_id: int) -> str:
+        return f"/equipment/items/{item_id}/delete"
+
     def test_delete_success(self, app, admin_client):
         type_id = _make_type(app)
         item_id = _make_item(app, type_id)
-        response = admin_client.post(f"/equipment/items/{item_id}/delete", follow_redirects=False)
+        response = admin_client.post(self._url(item_id), follow_redirects=False)
         assert response.status_code == 302
         with app.app_context():
             assert db.session.get(EquipmentItem, item_id) is None
 
     def test_delete_404_for_missing(self, admin_client):
-        response = admin_client.post("/equipment/items/999999/delete")
+        response = admin_client.post(self._url(999999))
         assert response.status_code == 404
 
     def test_delete_issued_item_flashes(self, app, admin_client):
@@ -638,14 +650,14 @@ class TestEquipmentItemDeleteExtended:
             item.issued_to_id = admin.id
             item.issued_at = datetime.now(timezone.utc)
             db.session.commit()
-        response = admin_client.post(f"/equipment/items/{item_id}/delete", follow_redirects=True)
+        response = admin_client.post(self._url(item_id), follow_redirects=True)
         assert response.status_code == 200
         assert "vydána" in response.data.decode() or "nelze" in response.data.decode()
 
     def test_delete_member_forbidden(self, app, member_client):
         type_id = _make_type(app)
         item_id = _make_item(app, type_id)
-        response = member_client.post(f"/equipment/items/{item_id}/delete")
+        response = member_client.post(self._url(item_id))
         assert response.status_code == 403
 
     def test_delete_blocked_when_future_event_would_be_short(self, app, admin_client):
@@ -669,7 +681,7 @@ class TestEquipmentItemDeleteExtended:
             event.end_datetime = future_end
             db.session.commit()
 
-        resp = admin_client.post(f"/equipment/items/{item_id}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(item_id), follow_redirects=True)
         assert resp.status_code == 200
         assert "Nelze smazat" in resp.data.decode()
         with app.app_context():
@@ -688,7 +700,7 @@ class TestEquipmentItemDeleteExtended:
         until = now + timedelta(days=until_days) if until_days else None
         _set_window(app, item_id, now - timedelta(hours=1), until)
 
-        resp = admin_client.post(f"/equipment/items/{item_id}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(item_id), follow_redirects=True)
         body = resp.data.decode()
         with app.app_context():
             exists = db.session.get(EquipmentItem, item_id) is not None
@@ -847,6 +859,10 @@ class TestEquipmentItemAvailabilityEdit:
 class TestFutureMaintenanceCancellation:
     """Cancelling a future (scheduled) maintenance window via mark-available route."""
 
+    @staticmethod
+    def _url(item_id: int) -> str:
+        return f"/equipment/items/{item_id}/mark-available"
+
     def test_mark_available_clears_future_window(self, app, admin_client):
         """item_mark_available must clear a future window even though is_available=True."""
         type_id = _make_type(app, "Future Cancel Type")
@@ -862,7 +878,7 @@ class TestFutureMaintenanceCancellation:
             assert item.is_available is True
 
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/mark-available",
+            self._url(item_id),
             data={"version": str(version)},
             follow_redirects=True,
         )
@@ -883,7 +899,7 @@ class TestFutureMaintenanceCancellation:
             version = db.session.get(EquipmentItem, item_id).version
 
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/mark-available",
+            self._url(item_id),
             data={"version": str(version)},
             follow_redirects=True,
         )
@@ -900,9 +916,7 @@ class TestFutureMaintenanceCancellation:
         past = datetime.now(timezone.utc) - timedelta(hours=1)
         _set_window(app, item_id, past, None, "Oprava")
         version, window = _version(app, item_id), _window(app, item_id)
-        resp = admin_client.post(
-            f"/equipment/items/{item_id}/mark-available", data={"version": str(version - 1)}, follow_redirects=True
-        )
+        resp = admin_client.post(self._url(item_id), data={"version": str(version - 1)}, follow_redirects=True)
         assert "Položka byla mezitím změněna jiným uživatelem.".encode() in resp.data
         assert (_window(app, item_id), _version(app, item_id)) == (window, version)
 
@@ -912,9 +926,7 @@ class TestFutureMaintenanceCancellation:
         now = datetime.now(timezone.utc)
         _set_window(app, item_id, now - timedelta(hours=1), now + timedelta(hours=1), "Oprava")
         version = _version(app, item_id)
-        resp = admin_client.post(
-            f"/equipment/items/{item_id}/mark-available", data={"version": str(version)}, follow_redirects=True
-        )
+        resp = admin_client.post(self._url(item_id), data={"version": str(version)}, follow_redirects=True)
         assert "Položka „Back Item“ je opět dostupná.".encode() in resp.data
         with app.app_context():
             item = db.session.get(EquipmentItem, item_id)
@@ -929,9 +941,7 @@ class TestFutureMaintenanceCancellation:
         item_id = _make_item(app, type_id)
         _set_window(app, item_id, datetime.now(timezone.utc) - timedelta(hours=1), None, "Oprava")
         version, window = _version(app, item_id), _window(app, item_id)
-        resp = _post_with_stale_commit(
-            admin_client, f"/equipment/items/{item_id}/mark-available", data={"version": str(version)}
-        )
+        resp = _post_with_stale_commit(admin_client, self._url(item_id), data={"version": str(version)})
         assert resp.status_code == 302
         assert resp.headers["Location"] == "/equipment/items/"
         assert (
@@ -1208,12 +1218,16 @@ class TestAvailableQuantityForType:
 class TestEquipmentPlanAvailabilityEnforcement:
     """The plan-add route must reject quantities exceeding available stock."""
 
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/equipment/plan"
+
     def test_plan_add_rejected_when_no_stock(self, app, admin_client):
         type_id = _make_type(app, "Enf Type A")
         # No items of this type → available = 0
         event_id = _make_event_in_status(app, EventStatus.PUBLISHED)
         resp = admin_client.post(
-            f"/events/{event_id}/equipment/plan",
+            self._url(event_id),
             data={"type_id": str(type_id), "quantity": "1"},
             follow_redirects=True,
         )
@@ -1228,7 +1242,7 @@ class TestEquipmentPlanAvailabilityEnforcement:
         _make_item(app, type_id, "Enf Item B")
         event_id = _make_event_in_status(app, EventStatus.PUBLISHED)
         resp = admin_client.post(
-            f"/events/{event_id}/equipment/plan",
+            self._url(event_id),
             data={"type_id": str(type_id), "quantity": "1"},
             follow_redirects=True,
         )
@@ -1245,12 +1259,12 @@ class TestEquipmentPlanAvailabilityEnforcement:
         event_id = _make_event_in_status(app, EventStatus.PUBLISHED)
         # First add: qty=1 succeeds (pool = 1, requesting 1)
         admin_client.post(
-            f"/events/{event_id}/equipment/plan",
+            self._url(event_id),
             data={"type_id": str(type_id), "quantity": "1"},
         )
         # Update attempt: qty=2 must be rejected (only 1 item exists)
         resp = admin_client.post(
-            f"/events/{event_id}/equipment/plan",
+            self._url(event_id),
             data={"type_id": str(type_id), "quantity": "2"},
             follow_redirects=True,
         )
@@ -1265,6 +1279,10 @@ class TestEquipmentPlanAvailabilityEnforcement:
 
 class TestUnavailabilityFutureEventWarning:
     """Marking an item unavailable shows a warning if future events would be short."""
+
+    @staticmethod
+    def _url(item_id: int) -> str:
+        return f"/equipment/items/{item_id}/edit"
 
     def test_warning_shown_when_future_event_becomes_short(self, app, admin_client):
 
@@ -1290,7 +1308,7 @@ class TestUnavailabilityFutureEventWarning:
         with app.app_context():
             version = db.session.get(EquipmentItem, item_id).version
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={
                 "name": "Warn Item A",
                 "type_id": str(type_id),
@@ -1328,7 +1346,7 @@ class TestUnavailabilityFutureEventWarning:
         with app.app_context():
             version = db.session.get(EquipmentItem, item1_id).version
         resp = admin_client.post(
-            f"/equipment/items/{item1_id}/edit",
+            self._url(item1_id),
             data={
                 "name": "Warn Item B1",
                 "type_id": str(type_id),
@@ -1368,7 +1386,7 @@ class TestUnavailabilityFutureEventWarning:
 
         # Edit: extend until to +20 days (now covers E2 too)
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={
                 "name": "ExtWin Item",
                 "type_id": str(type_id),
@@ -1410,7 +1428,7 @@ class TestUnavailabilityFutureEventWarning:
 
         # Edit: shorten until to +10 days (E2 at +15d is now freed)
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={
                 "name": "ShortenWin Item",
                 "type_id": str(type_id),
@@ -1438,7 +1456,7 @@ class TestUnavailabilityFutureEventWarning:
             version = db.session.get(EquipmentItem, item_id).version
 
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={
                 "name": "ReasonOnly Item",
                 "type_id": str(type_id),
@@ -1470,7 +1488,7 @@ class TestUnavailabilityFutureEventWarning:
 
         # Reschedule to a future window that covers the event
         resp = admin_client.post(
-            f"/equipment/items/{item_id}/edit",
+            self._url(item_id),
             data={
                 "name": "Reschedule Item",
                 "type_id": str(type_id),

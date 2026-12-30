@@ -187,23 +187,27 @@ class TestQualificationCreate:
 
 
 class TestQualificationEdit:
+    @staticmethod
+    def _url(qualification_id: int) -> str:
+        return f"/qualifications/{qualification_id}/edit"
+
     def test_get_edit_page(self, app, admin_client):
         with app.app_context():
             q = _make_qual("Editovatelná")
             qid = q.id
-        resp = admin_client.get(f"/qualifications/{qid}/edit")
+        resp = admin_client.get(self._url(qid))
         assert resp.status_code == 200
         assert "Editovatelná".encode() in resp.data
 
     def test_edit_404_for_missing(self, admin_client):
-        resp = admin_client.get("/qualifications/99999/edit")
+        resp = admin_client.get(self._url(99999))
         assert resp.status_code == 404
 
     def test_member_cannot_edit(self, app, member_client):
         with app.app_context():
             q = _make_qual("MemberEdit")
             qid = q.id
-        resp = member_client.get(f"/qualifications/{qid}/edit")
+        resp = member_client.get(self._url(qid))
         assert resp.status_code == 403
 
     def test_edit_updates_name(self, app, admin_client):
@@ -211,7 +215,7 @@ class TestQualificationEdit:
             q = _make_qual("Starý název")
             qid = q.id
         resp = admin_client.post(
-            f"/qualifications/{qid}/edit",
+            self._url(qid),
             data={"name": "Nový název"},
             follow_redirects=True,
         )
@@ -226,7 +230,7 @@ class TestQualificationEdit:
             q = _make_qual("Auditovaná")
             qid = q.id
         admin_client.post(
-            f"/qualifications/{qid}/edit",
+            self._url(qid),
             data={"name": "Auditovaná Upravená"},
             follow_redirects=True,
         )
@@ -244,7 +248,7 @@ class TestQualificationEdit:
             q = _make_qual("NePrázdná")
             qid = q.id
         resp = admin_client.post(
-            f"/qualifications/{qid}/edit",
+            self._url(qid),
             data={"name": ""},
             follow_redirects=True,
         )
@@ -256,7 +260,7 @@ class TestQualificationEdit:
             q2 = _make_qual("Cíl")
             qid = q2.id
         resp = admin_client.post(
-            f"/qualifications/{qid}/edit",
+            self._url(qid),
             data={"name": "Existující"},
             follow_redirects=True,
         )
@@ -269,7 +273,7 @@ class TestQualificationEdit:
             pid = parent.id
             cid = child.id
         admin_client.post(
-            f"/qualifications/{cid}/edit",
+            self._url(cid),
             data={"name": "Potomek", "parent_ids": [str(pid)]},
             follow_redirects=True,
         )
@@ -286,7 +290,7 @@ class TestQualificationEdit:
             db.session.commit()
             cid = child.id
         admin_client.post(
-            f"/qualifications/{cid}/edit",
+            self._url(cid),
             data={"name": "ChildClear"},  # no parent_ids
             follow_redirects=True,
         )
@@ -300,12 +304,16 @@ class TestQualificationEdit:
 
 
 class TestQualificationDelete:
+    @staticmethod
+    def _url(qualification_id: int) -> str:
+        return f"/qualifications/{qualification_id}/delete"
+
     def test_delete_qualification(self, app, admin_client):
         """Deleting an unreferenced qualification soft-deletes it."""
         with app.app_context():
             q = _make_qual("KeSmazání")
             qid = q.id
-        resp = admin_client.post(f"/qualifications/{qid}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(qid), follow_redirects=True)
         assert resp.status_code == 200
         with app.app_context():
             q = db.session.get(Qualification, qid)
@@ -317,7 +325,7 @@ class TestQualificationDelete:
         with app.app_context():
             q = _make_qual("AuditDelete")
             qid = q.id
-        admin_client.post(f"/qualifications/{qid}/delete", follow_redirects=True)
+        admin_client.post(self._url(qid), follow_redirects=True)
         with app.app_context():
             entry = db.session.scalar(
                 db.select(AuditLogEntry).where(
@@ -334,7 +342,7 @@ class TestQualificationDelete:
             user = _make_user_with_qual(app, q)
             qid = q.id
             uid = user.id
-        resp = admin_client.post(f"/qualifications/{qid}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(qid), follow_redirects=True)
         assert resp.status_code == 200
         with app.app_context():
             q = db.session.get(Qualification, qid)
@@ -351,7 +359,7 @@ class TestQualificationDelete:
             qid = q.id
             q_ref = db.session.get(Qualification, qid)
             spot_id = _make_event_spot_with_qual(q_ref)
-        resp = admin_client.post(f"/qualifications/{qid}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(qid), follow_redirects=True)
         assert resp.status_code == 200
         with app.app_context():
             q = db.session.get(Qualification, qid)
@@ -386,7 +394,7 @@ class TestQualificationDelete:
             db.session.add(spot)
             db.session.commit()
             spot_id = spot.id
-        resp = admin_client.post(f"/qualifications/{qid}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(qid), follow_redirects=True)
         assert resp.status_code == 200
         with app.app_context():
             q = db.session.get(Qualification, qid)
@@ -396,14 +404,14 @@ class TestQualificationDelete:
             assert any(rq.id == qid for rq in spot.required_qualifications)
 
     def test_delete_404_for_missing(self, admin_client):
-        resp = admin_client.post("/qualifications/99999/delete")
+        resp = admin_client.post(self._url(99999))
         assert resp.status_code == 404
 
     def test_member_cannot_delete(self, app, member_client):
         with app.app_context():
             q = _make_qual("MemberDel")
             qid = q.id
-        resp = member_client.post(f"/qualifications/{qid}/delete")
+        resp = member_client.post(self._url(qid))
         assert resp.status_code == 403
 
     def test_deleted_qualification_not_shown_on_user_page(self, app, admin_client):
@@ -414,7 +422,7 @@ class TestQualificationDelete:
             user = _make_user_with_qual(app, q)
             uid = user.id
         # Delete the qualification
-        admin_client.post(f"/qualifications/{qid}/delete", follow_redirects=True)
+        admin_client.post(self._url(qid), follow_redirects=True)
         # The user detail page must not show the deleted qualification
         resp = admin_client.get(f"/users/{uid}")
         assert resp.status_code == 200

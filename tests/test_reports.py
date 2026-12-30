@@ -374,13 +374,17 @@ class TestUserReportDateFilter:
 
 
 class TestMEReport:
+    @staticmethod
+    def _url(master_event_id: int) -> str:
+        return f"/reports/master-event/{master_event_id}"
+
     def test_admin_can_access_me_report(self, app, client):
         with app.app_context():
             _make_user("admin_me@test.com", "Admin ME", Role.ADMIN)
             me = _make_me("ME Test Report")
             me_id = me.id
         _login(client, "admin_me@test.com")
-        resp = client.get(f"/reports/master-event/{me_id}")
+        resp = client.get(self._url(me_id))
         assert resp.status_code == 200
         assert b"ME Test Report" in resp.data
 
@@ -390,21 +394,21 @@ class TestMEReport:
             me = _make_me("ME Member Report")
             me_id = me.id
         _login(client, "member_me@test.com")
-        resp = client.get(f"/reports/master-event/{me_id}")
+        resp = client.get(self._url(me_id))
         assert resp.status_code == 200
 
     def test_unauthenticated_cannot_access_me_report(self, app, client):
         with app.app_context():
             me = _make_me("ME Viewer")
             me_id = me.id
-        resp = client.get(f"/reports/master-event/{me_id}", follow_redirects=False)
+        resp = client.get(self._url(me_id), follow_redirects=False)
         assert resp.status_code == 302
 
     def test_me_report_404_for_nonexistent(self, app, client):
         with app.app_context():
             _make_user("admin_me404@test.com", "Admin ME 404", Role.ADMIN)
         _login(client, "admin_me404@test.com")
-        resp = client.get("/reports/master-event/99999")
+        resp = client.get(self._url(99999))
         assert resp.status_code == 404
 
     def test_me_report_shows_events(self, app, client):
@@ -418,7 +422,7 @@ class TestMEReport:
             asgn = _make_assignment(spot, member, admin)
             _make_debriefing(asgn, actual_hours=3.0, patients=2)
         _login(client, "admin_mev@test.com")
-        resp = client.get(f"/reports/master-event/{me_id}")
+        resp = client.get(self._url(me_id))
         assert resp.status_code == 200
         assert b"Event V1" in resp.data
         assert b"3,0" in resp.data

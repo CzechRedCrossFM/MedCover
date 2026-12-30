@@ -162,18 +162,22 @@ class TestMasterEventDetail:
 
 
 class TestMasterEventEdit:
+    @staticmethod
+    def _url(master_event_id: int) -> str:
+        return f"/master-events/{master_event_id}/edit"
+
     def test_edit_page_loads_for_admin(self, app, admin_client):
         with app.app_context():
             me = _make_me("Editovatelná ME")
             me_id = me.id
-        response = admin_client.get(f"/master-events/{me_id}/edit")
+        response = admin_client.get(self._url(me_id))
         assert response.status_code == 200
 
     def test_edit_page_forbidden_for_member(self, app, member_client):
         with app.app_context():
             me = _make_me("Editovatelná ME")
             me_id = me.id
-        response = member_client.get(f"/master-events/{me_id}/edit")
+        response = member_client.get(self._url(me_id))
         assert response.status_code == 403
 
     def test_admin_can_edit_master_event(self, app, admin_client):
@@ -183,7 +187,7 @@ class TestMasterEventEdit:
             version = me.version
 
         response = admin_client.post(
-            f"/master-events/{me_id}/edit",
+            self._url(me_id),
             data={"name": "Nový název", "version": str(version)},
             follow_redirects=False,
         )
@@ -199,7 +203,7 @@ class TestMasterEventEdit:
             version = me.version
 
         admin_client.post(
-            f"/master-events/{me_id}/edit",
+            self._url(me_id),
             data={"name": "", "version": str(version)},
             follow_redirects=True,
         )
@@ -213,7 +217,7 @@ class TestMasterEventEdit:
             me_id = me.id
 
         response = admin_client.post(
-            f"/master-events/{me_id}/edit",
+            self._url(me_id),
             data={"name": "Nový název", "version": "999"},
             follow_redirects=True,
         )
@@ -230,7 +234,7 @@ class TestMasterEventEdit:
             version = me.version
 
         admin_client.post(
-            f"/master-events/{me_id}/edit",
+            self._url(me_id),
             data={"name": "Přejmenovaná ME", "version": str(version)},
             follow_redirects=True,
         )
@@ -244,7 +248,7 @@ class TestMasterEventEdit:
             assert entry is not None
 
     def test_edit_404_for_missing(self, admin_client):
-        response = admin_client.get("/master-events/999999/edit")
+        response = admin_client.get(self._url(999999))
         assert response.status_code == 404
 
 
@@ -674,6 +678,10 @@ class TestTableManager:
 class TestTableManagerConflictDetection:
     """Table Manager picker should mark users who conflict on other events."""
 
+    @staticmethod
+    def _url(master_event_id: int) -> str:
+        return f"/master-events/{master_event_id}/table"
+
     def _seed_with_conflict(self, app, other_status: EventStatus = EventStatus.ASSIGNMENTS_OPEN):
         with app.app_context():
             me = _make_me("Conflict TM ME")
@@ -712,7 +720,7 @@ class TestTableManagerConflictDetection:
 
     def test_conflicting_user_marked_in_table_picker(self, app, admin_client):
         me_id, member_id = self._seed_with_conflict(app)
-        resp = admin_client.get(f"/master-events/{me_id}/table")
+        resp = admin_client.get(self._url(me_id))
         assert resp.status_code == 200
         html = resp.data.decode()
         assert f'<option value="{member_id}" data-conflict="1"' in html
@@ -721,19 +729,19 @@ class TestTableManagerConflictDetection:
 
     def test_cancelled_conflict_ignored_in_table(self, app, admin_client):
         me_id, member_id = self._seed_with_conflict(app, other_status=EventStatus.CANCELLED)
-        resp = admin_client.get(f"/master-events/{me_id}/table")
+        resp = admin_client.get(self._url(me_id))
         html = resp.data.decode()
         assert f'<option value="{member_id}" data-conflict="1"' not in html
 
     def test_completed_conflict_ignored_in_table(self, app, admin_client):
         me_id, member_id = self._seed_with_conflict(app, other_status=EventStatus.COMPLETED)
-        resp = admin_client.get(f"/master-events/{me_id}/table")
+        resp = admin_client.get(self._url(me_id))
         html = resp.data.decode()
         assert f'<option value="{member_id}" data-conflict="1"' not in html
 
     def test_draft_conflict_still_marked_in_table(self, app, admin_client):
         me_id, member_id = self._seed_with_conflict(app, other_status=EventStatus.DRAFT)
-        resp = admin_client.get(f"/master-events/{me_id}/table")
+        resp = admin_client.get(self._url(me_id))
         html = resp.data.decode()
         assert f'<option value="{member_id}" data-conflict="1"' in html
 
@@ -787,7 +795,7 @@ class TestTableManagerConflictDetection:
             engine = db.engine
         sa_event.listen(engine, "before_execute", _before_execute)
         try:
-            resp = admin_client.get(f"/master-events/{me_id}/table")
+            resp = admin_client.get(self._url(me_id))
         finally:
             sa_event.remove(engine, "before_execute", _before_execute)
 
