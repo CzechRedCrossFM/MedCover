@@ -363,6 +363,10 @@ class TestAdminUserList:
 
 
 class TestAdminEditUser:
+    @staticmethod
+    def _url(user_id: str) -> str:
+        return f"/users/{user_id}/save"
+
     def _create_user(self, app: object, email: str = "editable@test.com") -> str:
         with app.app_context():
             role = db.session.scalar(db.select(Role).where(Role.name == Role.MEMBER))
@@ -376,7 +380,7 @@ class TestAdminEditUser:
     def test_admin_can_edit_name_email_phone(self, app: object, admin_client: object) -> None:
         uid = self._create_user(app)
         resp = admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": "New Name",
                 "email": "newemail@test.com",
@@ -396,7 +400,7 @@ class TestAdminEditUser:
     def test_member_cannot_edit_user(self, app: object, member_client: object) -> None:
         uid = self._create_user(app, "member_edit_target@test.com")
         resp = member_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": "Hacker",
                 "email": "hacked@test.com",
@@ -415,7 +419,7 @@ class TestAdminEditUser:
             db.session.add(other)
             db.session.commit()
         resp = admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": "Orig",
                 "email": "taken@test.com",
@@ -434,7 +438,7 @@ class TestAdminEditUser:
     def test_empty_name_rejected(self, app: object, admin_client: object) -> None:
         uid = self._create_user(app, "noname@test.com")
         resp = admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": "",
                 "email": "noname@test.com",
@@ -450,7 +454,7 @@ class TestAdminEditUser:
 
         uid = self._create_user(app, "audit_edit@test.com")
         admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": "Audited Name",
                 "email": "audit_edit@test.com",
@@ -479,7 +483,7 @@ class TestAdminEditUser:
             current_version = user.version
             role_ids = [str(r.id) for r in user.roles]
         admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": current_name,
                 "email": current_email,
@@ -513,7 +517,7 @@ class TestAdminEditUser:
             role_ids = [str(r.id) for r in user.roles]
 
         admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": current_name,
                 "email": current_email,
@@ -541,7 +545,7 @@ class TestAdminEditUser:
             current_version = user.version
             role_ids = [str(r.id) for r in user.roles]
         admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={
                 "name": "Changed Name",
                 "email": "infoonly@test.com",
@@ -1050,6 +1054,10 @@ class TestPhoneValidationProfile:
 
 
 class TestPhoneValidationAdminEdit:
+    @staticmethod
+    def _url(user_id: str) -> str:
+        return f"/users/{user_id}/save"
+
     def _create_user(self, app: object) -> str:
         with app.app_context():
             role = db.session.scalar(db.select(Role).where(Role.name == Role.MEMBER))
@@ -1064,7 +1072,7 @@ class TestPhoneValidationAdminEdit:
     def test_valid_phone_accepted_on_admin_edit(self, app: object, admin_client: object, phone: str) -> None:
         uid = self._create_user(app)
         resp = admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={"name": "Phone Target", "email": "phonetarget@test.com", "phone": phone, "version": "1"},
             follow_redirects=True,
         )
@@ -1075,7 +1083,7 @@ class TestPhoneValidationAdminEdit:
     def test_invalid_phone_rejected_on_admin_edit(self, app: object, admin_client: object, phone: str) -> None:
         uid = self._create_user(app)
         resp = admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={"name": "Phone Target", "email": "phonetarget@test.com", "phone": phone, "version": "1"},
             follow_redirects=True,
         )
@@ -1087,7 +1095,7 @@ class TestPhoneValidationAdminEdit:
     ) -> None:
         uid = self._create_user(app)
         resp = admin_client.post(
-            f"/users/{uid}/save",
+            self._url(uid),
             data={"name": "Phone Target", "email": "phonetarget@test.com", "phone": phone, "version": "1"},
             follow_redirects=True,
         )

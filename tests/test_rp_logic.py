@@ -85,6 +85,10 @@ class TestIsRpEligible:
 
 
 class TestAutoAssignRpOnClaim:
+    @staticmethod
+    def _url(spot_id: int) -> str:
+        return f"/assignments/claim/{spot_id}"
+
     def test_first_eligible_claimant_becomes_rp(self, app):
         qual_id = _make_rp_qual(app)
         user_id = _make_user_with_qual(app, "claimer_rp@test.com", qual_id)
@@ -92,7 +96,7 @@ class TestAutoAssignRpOnClaim:
 
         client = app.test_client()
         _login(client, "claimer_rp@test.com")
-        client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        client.post(self._url(spot_id), follow_redirects=True)
 
         with app.app_context():
             event = db.session.get(Event, event_id)
@@ -105,7 +109,7 @@ class TestAutoAssignRpOnClaim:
 
         client = app.test_client()
         _login(client, "claimer_nonrp@test.com")
-        client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        client.post(self._url(spot_id), follow_redirects=True)
 
         with app.app_context():
             event = db.session.get(Event, event_id)
@@ -134,11 +138,11 @@ class TestAutoAssignRpOnClaim:
 
         client1 = app.test_client()
         _login(client1, "claimer_rp1@test.com")
-        client1.post(f"/assignments/claim/{spot1_id}", follow_redirects=True)
+        client1.post(self._url(spot1_id), follow_redirects=True)
 
         client2 = app.test_client()
         _login(client2, "claimer_rp2@test.com")
-        client2.post(f"/assignments/claim/{spot2_id}", follow_redirects=True)
+        client2.post(self._url(spot2_id), follow_redirects=True)
 
         with app.app_context():
             event = db.session.get(Event, event_id)
@@ -234,6 +238,10 @@ class TestAutoClearRpOnRelease:
 
 
 class TestSetRpRoute:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/set_rp"
+
     def _setup(self, app) -> tuple[int, str, str]:
         """Returns (event_id, rp_eligible_user_id, non_eligible_user_id)."""
         rp_qual_id = _make_rp_qual(app)
@@ -250,13 +258,13 @@ class TestSetRpRoute:
 
     def test_member_cannot_set_rp(self, app, member_client):
         event_id, rp_user_id, _ = self._setup(app)
-        response = member_client.post(f"/events/{event_id}/set_rp", data={"user_id": rp_user_id})
+        response = member_client.post(self._url(event_id), data={"user_id": rp_user_id})
         assert response.status_code == 403
 
     def test_admin_can_set_rp(self, app, admin_client):
         event_id, rp_user_id, _ = self._setup(app)
         response = admin_client.post(
-            f"/events/{event_id}/set_rp",
+            self._url(event_id),
             data={"user_id": rp_user_id},
             follow_redirects=False,
         )
@@ -268,7 +276,7 @@ class TestSetRpRoute:
     def test_non_eligible_user_rejected(self, app, admin_client):
         event_id, _, non_rp_id = self._setup(app)
         response = admin_client.post(
-            f"/events/{event_id}/set_rp",
+            self._url(event_id),
             data={"user_id": non_rp_id},
             follow_redirects=True,
         )
@@ -280,7 +288,7 @@ class TestSetRpRoute:
         outsider_id = _make_user_with_qual(app, "outsider_rp@test.com", qual_id)
         event_id, _, _ = self._setup(app)
         response = admin_client.post(
-            f"/events/{event_id}/set_rp",
+            self._url(event_id),
             data={"user_id": outsider_id},
             follow_redirects=True,
         )
@@ -290,14 +298,14 @@ class TestSetRpRoute:
     def test_set_rp_404_for_missing_event(self, app, admin_client):
         qual_id = _make_rp_qual(app)
         user_id = _make_user_with_qual(app, "rp_404@test.com", qual_id)
-        response = admin_client.post("/events/999999/set_rp", data={"user_id": user_id})
+        response = admin_client.post(self._url(999999), data={"user_id": user_id})
         assert response.status_code == 404
 
     def test_set_rp_without_user_id_flashes_warning(self, app, admin_client):
         """Submitting set_rp with no user_id selected shows a warning."""
         event_id, _spot_id = _make_event_with_spot(app)
         response = admin_client.post(
-            f"/events/{event_id}/set_rp",
+            self._url(event_id),
             data={"user_id": ""},
             follow_redirects=True,
         )
@@ -317,7 +325,7 @@ class TestSetRpRoute:
             inactive_id = str(inactive.id)
 
         response = admin_client.post(
-            f"/events/{event_id}/set_rp",
+            self._url(event_id),
             data={"user_id": inactive_id},
             follow_redirects=True,
         )
@@ -711,6 +719,10 @@ class TestCoordinatedMeBlocksSelfClaim:
 class TestTableAssign:
     """Tests for master_events.table_assign route (JSON API)."""
 
+    @staticmethod
+    def _url(master_event_id: int, spot_id: int) -> str:
+        return f"/master-events/{master_event_id}/table/assign/{spot_id}"
+
     def test_table_assign_success(self, app):
         """Coordinator can assign a user via table manager."""
         rp_qual_id = _make_rp_qual(app)
@@ -738,7 +750,7 @@ class TestTableAssign:
         client = app.test_client()
         _login(client, "table_coord@test.com")
         response = client.post(
-            f"/master-events/{me_id}/table/assign/{spot_id}",
+            self._url(me_id, spot_id),
             data={"user_id": target_id},
         )
         assert response.status_code == 200
@@ -773,7 +785,7 @@ class TestTableAssign:
         client = app.test_client()
         _login(client, "table_member@test.com")
         response = client.post(
-            f"/master-events/{me_id}/table/assign/{spot_id}",
+            self._url(me_id, spot_id),
             data={"user_id": target_id},
         )
         assert response.status_code == 403
@@ -810,7 +822,7 @@ class TestTableAssign:
         client = app.test_client()
         _login(client, "table_coord2@test.com")
         response = client.post(
-            f"/master-events/{me_id}/table/assign/{spot_id}",
+            self._url(me_id, spot_id),
             data={"user_id": user2_id},
         )
         assert response.status_code == 409
@@ -818,6 +830,10 @@ class TestTableAssign:
 
 class TestTableUnassign:
     """Tests for master_events.table_unassign route (JSON API)."""
+
+    @staticmethod
+    def _url(master_event_id: int, assignment_id: int) -> str:
+        return f"/master-events/{master_event_id}/table/unassign/{assignment_id}"
 
     def test_table_unassign_success(self, app):
         """Coordinator can unassign a user via table manager."""
@@ -849,7 +865,7 @@ class TestTableUnassign:
         client = app.test_client()
         _login(client, "table_unsn_coord@test.com")
         response = client.post(
-            f"/master-events/{me_id}/table/unassign/{assignment_id}",
+            self._url(me_id, assignment_id),
         )
         assert response.status_code == 200
         data = response.get_json()
@@ -885,7 +901,7 @@ class TestTableUnassign:
         client = app.test_client()
         _login(client, "table_unsn_mem@test.com")
         response = client.post(
-            f"/master-events/{me_id}/table/unassign/{assignment_id}",
+            self._url(me_id, assignment_id),
         )
         assert response.status_code == 403
 
@@ -919,7 +935,7 @@ class TestTableUnassign:
         client = app.test_client()
         _login(client, "table_done_coord@test.com")
         response = client.post(
-            f"/master-events/{me_id}/table/unassign/{assignment_id}",
+            self._url(me_id, assignment_id),
         )
         assert response.status_code == 409
 

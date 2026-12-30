@@ -22,6 +22,10 @@ from tests.conftest import _login, _make_event_with_spot, _make_user
 
 
 class TestAssignmentClaim:
+    @staticmethod
+    def _url(spot_id: int) -> str:
+        return f"/assignments/claim/{spot_id}"
+
     def test_member_self_claim_does_not_send_confirmation(self, app, member_client, monkeypatch):
         _, spot_id = _make_event_with_spot(app)
         sent = []
@@ -30,14 +34,14 @@ class TestAssignmentClaim:
             lambda *args, **kwargs: sent.append(1),
         )
 
-        response = member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=False)
+        response = member_client.post(self._url(spot_id), follow_redirects=False)
 
         assert response.status_code == 302
         assert sent == []
 
     def test_member_can_claim_open_spot(self, app, member_client):
         event_id, spot_id = _make_event_with_spot(app)
-        response = member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=False)
+        response = member_client.post(self._url(spot_id), follow_redirects=False)
         assert response.status_code == 302
         with app.app_context():
             assignment = db.session.scalar(db.select(Assignment).where(Assignment.spot_id == spot_id))
@@ -49,9 +53,9 @@ class TestAssignmentClaim:
     def test_claim_already_taken_spot_is_rejected(self, app, member_client):
         event_id, spot_id = _make_event_with_spot(app)
         # First claim
-        member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        member_client.post(self._url(spot_id), follow_redirects=True)
         # Second claim (same user, same spot — spot is now taken)
-        response = member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        response = member_client.post(self._url(spot_id), follow_redirects=True)
         assert response.status_code == 200  # Back to detail, with flash
         with app.app_context():
             count = db.session.scalar(
@@ -61,7 +65,7 @@ class TestAssignmentClaim:
 
     def test_claim_requires_login(self, app, client):
         _, spot_id = _make_event_with_spot(app)
-        response = client.post(f"/assignments/claim/{spot_id}", follow_redirects=False)
+        response = client.post(self._url(spot_id), follow_redirects=False)
         assert response.status_code == 302
         assert "login" in response.headers["Location"]
 
@@ -95,7 +99,7 @@ class TestAssignmentClaim:
             db.session.commit()
             spot_id = spot.id
 
-        member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        member_client.post(self._url(spot_id), follow_redirects=True)
         with app.app_context():
             count = db.session.scalar(
                 db.select(db.func.count()).select_from(Assignment).where(Assignment.spot_id == spot_id)
@@ -301,15 +305,19 @@ class TestAdminUnassign:
 
 
 class TestClaimEdgeCases:
+    @staticmethod
+    def _url(spot_id: int) -> str:
+        return f"/assignments/claim/{spot_id}"
+
     def test_viewer_cannot_claim(self, app, viewer_client):
         """A Viewer user (no event.assign_own) gets 403."""
 
         _, spot_id = _make_event_with_spot(app)
-        response = viewer_client.post(f"/assignments/claim/{spot_id}")
+        response = viewer_client.post(self._url(spot_id))
         assert response.status_code == 403
 
     def test_claim_nonexistent_spot_returns_404(self, app, member_client):
-        response = member_client.post("/assignments/claim/999999")
+        response = member_client.post(self._url(999999))
         assert response.status_code == 404
 
     def test_claim_on_closed_event_flashes_warning(self, app, member_client):
@@ -340,7 +348,7 @@ class TestClaimEdgeCases:
             db.session.commit()
             spot_id = spot.id
 
-        response = member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        response = member_client.post(self._url(spot_id), follow_redirects=True)
         assert response.status_code == 200
         assert "otevřeno" in response.data.decode() or "není" in response.data.decode()
         with app.app_context():
@@ -362,9 +370,9 @@ class TestClaimEdgeCases:
             spot2_id = spot2.id
 
         # Claim the first spot
-        member_client.post(f"/assignments/claim/{spot_id}", follow_redirects=True)
+        member_client.post(self._url(spot_id), follow_redirects=True)
 
-        response = member_client.post(f"/assignments/claim/{spot2_id}", follow_redirects=True)
+        response = member_client.post(self._url(spot2_id), follow_redirects=True)
         assert response.status_code == 200
         assert "přihlášeni" in response.data.decode()
 
@@ -535,9 +543,13 @@ class TestAutoCloseOptionalSpots:
 
 
 class TestAssignOtherEdgeCases:
+    @staticmethod
+    def _url(spot_id: int) -> str:
+        return f"/assignments/assign/{spot_id}"
+
     def test_assign_without_user_id_flashes(self, app, admin_client):
         _, spot_id = _make_event_with_spot(app)
-        response = admin_client.post(f"/assignments/assign/{spot_id}", data={}, follow_redirects=True)
+        response = admin_client.post(self._url(spot_id), data={}, follow_redirects=True)
         assert response.status_code == 200
         assert "Vyberte" in response.data.decode() or "uživatele" in response.data.decode()
 
@@ -549,7 +561,7 @@ class TestAssignOtherEdgeCases:
             db.session.commit()
             target_id = str(target.id)
         response = admin_client.post(
-            f"/assignments/assign/{spot_id}",
+            self._url(spot_id),
             data={"user_id": target_id},
             follow_redirects=True,
         )
@@ -560,7 +572,7 @@ class TestAssignOtherEdgeCases:
         with app.app_context():
             target = _make_user("t@test.com", "Target", Role.MEMBER)
             target_id = str(target.id)
-        response = admin_client.post("/assignments/assign/999999", data={"user_id": target_id})
+        response = admin_client.post(self._url(999999), data={"user_id": target_id})
         assert response.status_code == 404
 
     def test_assign_on_wrong_event_status_flashes(self, app, admin_client):
@@ -594,7 +606,7 @@ class TestAssignOtherEdgeCases:
             target_id = str(target.id)
 
         response = admin_client.post(
-            f"/assignments/assign/{spot_id}",
+            self._url(spot_id),
             data={"user_id": target_id},
             follow_redirects=True,
         )
@@ -609,8 +621,8 @@ class TestAssignOtherEdgeCases:
             t2 = _make_user("tb@test.com", "TB", Role.MEMBER)
             t1_id, t2_id = str(t1.id), str(t2.id)
 
-        admin_client.post(f"/assignments/assign/{spot_id}", data={"user_id": t1_id}, follow_redirects=True)
-        response = admin_client.post(f"/assignments/assign/{spot_id}", data={"user_id": t2_id}, follow_redirects=True)
+        admin_client.post(self._url(spot_id), data={"user_id": t1_id}, follow_redirects=True)
+        response = admin_client.post(self._url(spot_id), data={"user_id": t2_id}, follow_redirects=True)
         assert response.status_code == 200
         assert "obsazena" in response.data.decode()
 
@@ -625,10 +637,8 @@ class TestAssignOtherEdgeCases:
             db.session.commit()
             spot2_id = spot2.id
 
-        admin_client.post(f"/assignments/assign/{spot_id}", data={"user_id": target_id}, follow_redirects=True)
-        response = admin_client.post(
-            f"/assignments/assign/{spot2_id}", data={"user_id": target_id}, follow_redirects=True
-        )
+        admin_client.post(self._url(spot_id), data={"user_id": target_id}, follow_redirects=True)
+        response = admin_client.post(self._url(spot2_id), data={"user_id": target_id}, follow_redirects=True)
         assert response.status_code == 200
         assert "již přihlášen" in response.data.decode()
 

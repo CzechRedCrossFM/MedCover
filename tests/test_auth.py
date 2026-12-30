@@ -315,6 +315,10 @@ class TestBruteForceProtection:
 class TestRegisterFlow:
     """Invite-based registration flow."""
 
+    @staticmethod
+    def _url(token: str) -> str:
+        return f"/auth/register/{token}"
+
     def _make_invite(self, app, admin_email: str = "admin@test.com") -> str:
         """Create a valid registration invite and return its token."""
 
@@ -327,20 +331,20 @@ class TestRegisterFlow:
             return invite.token
 
     def test_invalid_token_rejected(self, client):
-        response = client.get("/auth/register/invalidtoken", follow_redirects=True)
+        response = client.get(self._url("invalidtoken"), follow_redirects=True)
         assert response.status_code == 200
         assert "Pozvánka je neplatná".encode() in response.data
 
     def test_valid_token_shows_form(self, app, client):
         token = self._make_invite(app)
-        response = client.get(f"/auth/register/{token}")
+        response = client.get(self._url(token))
         assert response.status_code == 200
         assert b"newuser@example.com" in response.data
 
     def test_register_creates_active_user(self, app, client):
         token = self._make_invite(app)
         response = client.post(
-            f"/auth/register/{token}",
+            self._url(token),
             data={
                 "full_name": "Nový Uživatel",
                 "password": "securepass99",
@@ -359,7 +363,7 @@ class TestRegisterFlow:
     def test_register_short_password_rejected(self, app, client):
         token = self._make_invite(app)
         response = client.post(
-            f"/auth/register/{token}",
+            self._url(token),
             data={"full_name": "Test", "password": "short", "password2": "short"},
             follow_redirects=True,
         )
@@ -372,7 +376,7 @@ class TestRegisterFlow:
     def test_register_mismatched_passwords_rejected(self, app, client):
         token = self._make_invite(app)
         response = client.post(
-            f"/auth/register/{token}",
+            self._url(token),
             data={"full_name": "Test", "password": "securepass99", "password2": "different99"},
             follow_redirects=True,
         )
@@ -382,7 +386,7 @@ class TestRegisterFlow:
     def test_register_missing_name_rejected(self, app, client):
         token = self._make_invite(app)
         response = client.post(
-            f"/auth/register/{token}",
+            self._url(token),
             data={"full_name": "", "password": "securepass99", "password2": "securepass99"},
             follow_redirects=True,
         )
@@ -392,6 +396,10 @@ class TestRegisterFlow:
 
 class TestResetPassword:
     """Password reset via signed token."""
+
+    @staticmethod
+    def _url(token: str) -> str:
+        return f"/auth/reset-password/{token}"
 
     def _make_reset_token(self, app) -> str:
 
@@ -405,19 +413,19 @@ class TestResetPassword:
             return _make_signed_token(f"{user.id}:{nonce}", _RESET_SALT, RESET_TOKEN_MINUTES * 60)
 
     def test_invalid_token_shows_error_page(self, client):
-        response = client.get("/auth/reset-password/badtoken")
+        response = client.get(self._url("badtoken"))
         assert response.status_code == 400
         assert "Neplatný odkaz".encode() in response.data
 
     def test_valid_token_shows_form(self, app, client):
         token = self._make_reset_token(app)
-        response = client.get(f"/auth/reset-password/{token}")
+        response = client.get(self._url(token))
         assert response.status_code == 200
 
     def test_reset_changes_password(self, app, client):
         token = self._make_reset_token(app)
         response = client.post(
-            f"/auth/reset-password/{token}",
+            self._url(token),
             data={"password": "NewPassword99", "password2": "NewPassword99"},
             follow_redirects=True,
         )
@@ -432,12 +440,12 @@ class TestResetPassword:
         """After a successful reset, the same token must be rejected."""
         token = self._make_reset_token(app)
         client.post(
-            f"/auth/reset-password/{token}",
+            self._url(token),
             data={"password": "NewPassword99", "password2": "NewPassword99"},
             follow_redirects=True,
         )
         # Second use of the same token
-        response = client.get(f"/auth/reset-password/{token}")
+        response = client.get(self._url(token))
         assert response.status_code == 400
         assert "Neplatný odkaz".encode() in response.data
 
@@ -446,7 +454,7 @@ class TestResetPassword:
         with app.app_context():
             before = _db.session.scalar(_db.select(UserAccount.version).where(UserAccount.email == "reset@example.com"))
         client.post(
-            f"/auth/reset-password/{token}",
+            self._url(token),
             data={"password": "NewPassword99", "password2": "NewPassword99"},
         )
         with app.app_context():
@@ -473,7 +481,7 @@ class TestResetPassword:
 
         with patch.object(UserAccount, "set_password", _race_then_set):
             response = client.post(
-                f"/auth/reset-password/{token}",
+                self._url(token),
                 data={"password": "LoserPassword99", "password2": "LoserPassword99"},
             )
         assert response.status_code == 302
@@ -487,7 +495,7 @@ class TestResetPassword:
     def test_reset_short_password_rejected(self, app, client):
         token = self._make_reset_token(app)
         response = client.post(
-            f"/auth/reset-password/{token}",
+            self._url(token),
             data={"password": "short", "password2": "short"},
             follow_redirects=True,
         )
@@ -497,7 +505,7 @@ class TestResetPassword:
     def test_reset_mismatched_passwords_rejected(self, app, client):
         token = self._make_reset_token(app)
         response = client.post(
-            f"/auth/reset-password/{token}",
+            self._url(token),
             data={"password": "NewPassword99", "password2": "different99"},
             follow_redirects=True,
         )

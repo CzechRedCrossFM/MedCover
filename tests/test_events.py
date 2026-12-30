@@ -1299,25 +1299,29 @@ class TestAddSpot:
 
 
 class TestEventEditExtended:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/edit"
+
     def test_get_returns_200(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
-        response = admin_client.get(f"/events/{event_id}/edit")
+        response = admin_client.get(self._url(event_id))
         assert response.status_code == 200
 
     def test_get_404_for_missing(self, admin_client):
-        response = admin_client.get("/events/999999/edit")
+        response = admin_client.get(self._url(999999))
         assert response.status_code == 404
 
     def test_completed_event_redirects(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.COMPLETED)
-        response = admin_client.get(f"/events/{event_id}/edit", follow_redirects=False)
+        response = admin_client.get(self._url(event_id), follow_redirects=False)
         assert response.status_code in (200, 302)
 
     def test_stale_version_flashes(self, app, admin_client):
         me_id = _make_master_event(app)
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
         response = admin_client.post(
-            f"/events/{event_id}/edit",
+            self._url(event_id),
             data={**_event_form_data(me_id), "version": "9999"},
             follow_redirects=True,
         )
@@ -1330,7 +1334,7 @@ class TestEventEditExtended:
         with app.app_context():
             version = db.session.get(Event, event_id).version
         data = {**_event_form_data(me_id), "name": "", "version": str(version)}
-        response = admin_client.post(f"/events/{event_id}/edit", data=data, follow_redirects=True)
+        response = admin_client.post(self._url(event_id), data=data, follow_redirects=True)
         assert response.status_code == 200
         assert "povinný" in response.data.decode()
 
@@ -1340,7 +1344,7 @@ class TestEventEditExtended:
         with app.app_context():
             version = db.session.get(Event, event_id).version
         response = admin_client.post(
-            f"/events/{event_id}/edit",
+            self._url(event_id),
             data={**_event_form_data(me_id, name="Renamed Event"), "version": str(version)},
             follow_redirects=False,
         )
@@ -1378,24 +1382,28 @@ class TestEventTransitionExtended:
 
 
 class TestEventCancel:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/cancel"
+
     def test_member_cannot_cancel(self, app, member_client):
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
-        response = member_client.post(f"/events/{event_id}/cancel")
+        response = member_client.post(self._url(event_id))
         assert response.status_code == 403
 
     def test_cancel_404_for_missing(self, admin_client):
-        response = admin_client.post("/events/999999/cancel")
+        response = admin_client.post(self._url(999999))
         assert response.status_code == 404
 
     def test_cancel_completed_event_flashes(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.COMPLETED)
-        response = admin_client.post(f"/events/{event_id}/cancel", follow_redirects=True)
+        response = admin_client.post(self._url(event_id), follow_redirects=True)
         assert response.status_code == 200
         assert "nelze" in response.data.decode() or "Dokončen" in response.data.decode()
 
     def test_cancel_draft_event_succeeds(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
-        response = admin_client.post(f"/events/{event_id}/cancel", follow_redirects=False)
+        response = admin_client.post(self._url(event_id), follow_redirects=False)
         assert response.status_code == 302
         with app.app_context():
             event = db.session.get(Event, event_id)
@@ -1407,24 +1415,28 @@ class TestEventCancel:
 
 
 class TestEventRestore:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/restore"
+
     def test_member_cannot_restore(self, app, member_client):
         event_id = _make_event_in_status(app, EventStatus.CANCELLED)
-        response = member_client.post(f"/events/{event_id}/restore")
+        response = member_client.post(self._url(event_id))
         assert response.status_code == 403
 
     def test_restore_404_for_missing(self, admin_client):
-        response = admin_client.post("/events/999999/restore")
+        response = admin_client.post(self._url(999999))
         assert response.status_code == 404
 
     def test_restore_non_cancelled_flashes(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
-        response = admin_client.post(f"/events/{event_id}/restore", follow_redirects=True)
+        response = admin_client.post(self._url(event_id), follow_redirects=True)
         assert response.status_code == 200
         assert "zrušen" in response.data.decode()
 
     def test_restore_cancelled_succeeds(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.CANCELLED)
-        response = admin_client.post(f"/events/{event_id}/restore", follow_redirects=False)
+        response = admin_client.post(self._url(event_id), follow_redirects=False)
         assert response.status_code == 302
         with app.app_context():
             event = db.session.get(Event, event_id)
@@ -1458,6 +1470,10 @@ class TestCalendarFeedExtended:
 
 
 class TestEditSpot:
+    @staticmethod
+    def _url(event_id: int, spot_id: int) -> str:
+        return f"/events/{event_id}/spots/{spot_id}/edit"
+
     def _create_event_with_spot(self, app) -> tuple[int, int]:
         """Create an event with two spots: one mandatory RP-capable anchor spot, and one test spot.
 
@@ -1492,12 +1508,12 @@ class TestEditSpot:
 
     def test_member_cannot_edit_spot(self, app, member_client):
         event_id, spot_id = self._create_event_with_spot(app)
-        response = member_client.post(f"/events/{event_id}/spots/{spot_id}/edit", data={})
+        response = member_client.post(self._url(event_id, spot_id), data={})
         assert response.status_code == 403
 
     def test_spot_404_for_missing(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
-        response = admin_client.post(f"/events/{event_id}/spots/999999/edit", data={"description": "X"})
+        response = admin_client.post(self._url(event_id, 999999), data={"description": "X"})
         assert response.status_code == 404
 
     def test_edit_spot_with_ineligible_user_blocked_without_confirm(self, app, admin_client):
@@ -1519,7 +1535,7 @@ class TestEditSpot:
             qual_id = qual.id
 
         resp = admin_client.post(
-            f"/events/{event_id}/spots/{spot_id}/edit",
+            self._url(event_id, spot_id),
             data={"description": "Updated", "qualification_ids": [str(qual_id)]},
             follow_redirects=True,
         )
@@ -1545,7 +1561,7 @@ class TestEditSpot:
             qual_id = qual.id
 
         resp = admin_client.post(
-            f"/events/{event_id}/spots/{spot_id}/edit",
+            self._url(event_id, spot_id),
             data={"description": "Updated", "qualification_ids": [str(qual_id)], "confirm_unassign": "1"},
             follow_redirects=True,
         )
@@ -1557,7 +1573,7 @@ class TestEditSpot:
     def test_edit_spot_saves_description(self, app, admin_client):
         event_id, spot_id = self._create_event_with_spot(app)
         response = admin_client.post(
-            f"/events/{event_id}/spots/{spot_id}/edit",
+            self._url(event_id, spot_id),
             data={"description": "New Desc"},
             follow_redirects=False,
         )
@@ -1589,7 +1605,7 @@ class TestEditSpot:
 
     def _edit_rp_spot(self, client, event, spot, required, *, confirm="1"):
         response = client.post(
-            f"/events/{event.id}/spots/{spot.id}/edit",
+            self._url(event.id, spot.id),
             data={"qualification_ids": [str(required.id)], "confirm_unassign": confirm},
         )
         assert response.status_code == 302
@@ -1680,6 +1696,10 @@ class TestEditSpot:
 
 
 class TestDeleteSpot:
+    @staticmethod
+    def _url(event_id: int, spot_id: int) -> str:
+        return f"/events/{event_id}/spots/{spot_id}/delete"
+
     def _create_event_with_spot(self, app) -> tuple[int, int]:
         """Create an event with two spots: one mandatory RP-capable anchor spot, and one test spot.
 
@@ -1714,12 +1734,12 @@ class TestDeleteSpot:
 
     def test_member_cannot_delete_spot(self, app, member_client):
         event_id, spot_id = self._create_event_with_spot(app)
-        response = member_client.post(f"/events/{event_id}/spots/{spot_id}/delete")
+        response = member_client.post(self._url(event_id, spot_id))
         assert response.status_code == 403
 
     def test_delete_404_for_missing_spot(self, app, admin_client):
         event_id = _make_event_in_status(app, EventStatus.DRAFT)
-        response = admin_client.post(f"/events/{event_id}/spots/999999/delete")
+        response = admin_client.post(self._url(event_id, 999999))
         assert response.status_code == 404
 
     def test_delete_occupied_spot_is_blocked(self, app, admin_client):
@@ -1736,7 +1756,7 @@ class TestDeleteSpot:
             spot.assignment = Assignment(user_id=member.id, assigned_by_id=member.id)
             db.session.commit()
 
-        resp = admin_client.post(f"/events/{event_id}/spots/{spot_id}/delete", follow_redirects=True)
+        resp = admin_client.post(self._url(event_id, spot_id), follow_redirects=True)
         assert resp.status_code == 200
         assert b"Obsazenou pozici nelze smazat" in resp.data
         with app.app_context():
@@ -1744,7 +1764,7 @@ class TestDeleteSpot:
 
     def test_delete_spot_succeeds(self, app, admin_client):
         event_id, spot_id = self._create_event_with_spot(app)
-        response = admin_client.post(f"/events/{event_id}/spots/{spot_id}/delete", follow_redirects=False)
+        response = admin_client.post(self._url(event_id, spot_id), follow_redirects=False)
         assert response.status_code == 302
         with app.app_context():
             assert db.session.get(EventSpot, spot_id) is None
@@ -2035,6 +2055,10 @@ class TestEventTypes:
 
 
 class TestDeleteDraftEvent:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/archive"
+
     def _create_draft(self, app) -> int:
         me_id = _make_master_event(app)
         with app.app_context():
@@ -2052,7 +2076,7 @@ class TestDeleteDraftEvent:
     def test_coordinator_can_trash_draft(self, app, coordinator_client):
         event_id = self._create_draft(app)
         response = coordinator_client.post(
-            f"/events/{event_id}/archive",
+            self._url(event_id),
             follow_redirects=False,
         )
         assert response.status_code in (200, 302)
@@ -2064,7 +2088,7 @@ class TestDeleteDraftEvent:
 
     def test_trash_draft_audited(self, app, coordinator_client):
         event_id = self._create_draft(app)
-        coordinator_client.post(f"/events/{event_id}/archive")
+        coordinator_client.post(self._url(event_id))
         with app.app_context():
             entry = db.session.scalar(
                 db.select(AuditLogEntry)
@@ -2076,7 +2100,7 @@ class TestDeleteDraftEvent:
 
     def test_member_cannot_trash_draft(self, app, member_client):
         event_id = self._create_draft(app)
-        response = member_client.post(f"/events/{event_id}/archive")
+        response = member_client.post(self._url(event_id))
         assert response.status_code == 403
         with app.app_context():
             event = db.session.get(Event, event_id)
@@ -2086,7 +2110,7 @@ class TestDeleteDraftEvent:
     def test_delete_ajax_returns_json(self, app, coordinator_client):
         event_id = self._create_draft(app)
         response = coordinator_client.post(
-            f"/events/{event_id}/archive",
+            self._url(event_id),
             headers={"X-CSRFToken": "test-csrf", "Accept": "application/json"},
         )
         assert response.status_code == 200
@@ -2095,6 +2119,10 @@ class TestDeleteDraftEvent:
 
 class TestEventSplit:
     """Tests for the POST /events/<id>/split route."""
+
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/split"
 
     def _create_open_event(self, app) -> int:
         """Create an ASSIGNMENTS_OPEN event and return its id."""
@@ -2117,7 +2145,7 @@ class TestEventSplit:
     def test_successful_split(self, app, admin_client):
         event_id = self._create_open_event(app)
         resp = admin_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": "2030-07-01T14:00"},
             follow_redirects=False,
         )
@@ -2138,7 +2166,7 @@ class TestEventSplit:
     def test_split_without_datetime_flashes_error(self, app, admin_client):
         event_id = self._create_open_event(app)
         resp = admin_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": ""},
             follow_redirects=True,
         )
@@ -2148,7 +2176,7 @@ class TestEventSplit:
     def test_split_invalid_datetime_flashes_error(self, app, admin_client):
         event_id = self._create_open_event(app)
         resp = admin_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": "not-a-date"},
             follow_redirects=True,
         )
@@ -2158,7 +2186,7 @@ class TestEventSplit:
     def test_split_time_out_of_bounds_flashes_error(self, app, admin_client):
         event_id = self._create_open_event(app)
         resp = admin_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": "2030-07-02T10:00"},
             follow_redirects=True,
         )
@@ -2182,7 +2210,7 @@ class TestEventSplit:
             db.session.commit()
             event_id = event.id
         resp = admin_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": "2030-08-01T14:00"},
             follow_redirects=True,
         )
@@ -2192,7 +2220,7 @@ class TestEventSplit:
     def test_split_requires_permission(self, app, member_client):
         event_id = self._create_open_event(app)
         resp = member_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": "2030-07-01T14:00"},
         )
         assert resp.status_code == 403
@@ -2224,7 +2252,7 @@ class TestEventSplit:
             event_id = event.id
 
         admin_client.post(
-            f"/events/{event_id}/split",
+            self._url(event_id),
             data={"split_datetime": "2030-09-01T14:00"},
             follow_redirects=False,
         )
@@ -3014,13 +3042,17 @@ class TestForMeFilter:
 
 
 class TestEventArchive:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/archive"
+
     def _create_published(self, app) -> int:
         return _make_event_in_status(app, EventStatus.PUBLISHED, name="Archive Me")
 
     def test_coordinator_can_archive_published_event(self, app, coordinator_client):
         event_id = self._create_published(app)
         response = coordinator_client.post(
-            f"/events/{event_id}/archive",
+            self._url(event_id),
             follow_redirects=False,
         )
         assert response.status_code == 302
@@ -3031,12 +3063,12 @@ class TestEventArchive:
 
     def test_member_cannot_archive_event(self, app, member_client):
         event_id = self._create_published(app)
-        response = member_client.post(f"/events/{event_id}/archive")
+        response = member_client.post(self._url(event_id))
         assert response.status_code == 403
 
     def test_archive_sets_archived_true_without_deleting(self, app, coordinator_client):
         event_id = self._create_published(app)
-        coordinator_client.post(f"/events/{event_id}/archive", follow_redirects=False)
+        coordinator_client.post(self._url(event_id), follow_redirects=False)
         with app.app_context():
             event = db.session.get(Event, event_id)
             assert event is not None
@@ -3044,7 +3076,7 @@ class TestEventArchive:
 
     def test_archive_writes_audit_log_with_archive_action(self, app, coordinator_client):
         event_id = self._create_published(app)
-        coordinator_client.post(f"/events/{event_id}/archive", follow_redirects=False)
+        coordinator_client.post(self._url(event_id), follow_redirects=False)
         with app.app_context():
             entry = db.session.scalar(
                 db.select(AuditLogEntry)
@@ -3071,7 +3103,7 @@ class TestEventArchive:
             db.session.commit()
             event_id = event.id
         response = coordinator_client.post(
-            f"/events/{event_id}/archive",
+            self._url(event_id),
             follow_redirects=True,
         )
         assert response.status_code == 200
@@ -3082,6 +3114,10 @@ class TestEventArchive:
 
 
 class TestEventUnarchive:
+    @staticmethod
+    def _url(event_id: int) -> str:
+        return f"/events/{event_id}/unarchive"
+
     def _create_archived(self, app) -> int:
         with app.app_context():
             me = MasterEvent(name="Unarchive ME")
@@ -3102,7 +3138,7 @@ class TestEventUnarchive:
     def test_coordinator_can_unarchive_archived_event(self, app, coordinator_client):
         event_id = self._create_archived(app)
         response = coordinator_client.post(
-            f"/events/{event_id}/unarchive",
+            self._url(event_id),
             follow_redirects=False,
         )
         assert response.status_code == 302
@@ -3113,13 +3149,13 @@ class TestEventUnarchive:
 
     def test_member_cannot_unarchive(self, app, member_client):
         event_id = self._create_archived(app)
-        response = member_client.post(f"/events/{event_id}/unarchive")
+        response = member_client.post(self._url(event_id))
         assert response.status_code == 403
 
     def test_unarchive_non_archived_event_shows_warning(self, app, coordinator_client):
         event_id = _make_event_in_status(app, EventStatus.PUBLISHED, name="Not Archived")
         response = coordinator_client.post(
-            f"/events/{event_id}/unarchive",
+            self._url(event_id),
             follow_redirects=True,
         )
         assert response.status_code == 200
@@ -3127,7 +3163,7 @@ class TestEventUnarchive:
 
     def test_unarchive_writes_audit_log(self, app, coordinator_client):
         event_id = self._create_archived(app)
-        coordinator_client.post(f"/events/{event_id}/unarchive", follow_redirects=False)
+        coordinator_client.post(self._url(event_id), follow_redirects=False)
         with app.app_context():
             entry = db.session.scalar(
                 db.select(AuditLogEntry)
