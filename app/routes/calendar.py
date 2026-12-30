@@ -17,22 +17,15 @@ from icalendar import Event as ICalEvent
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.external_collaborators import external_visible_event_ids
 from app.models.assignment import Assignment
 from app.models.event import Event, EventSpot, EventStatus
 from app.models.user import UserAccount
+from app.queries import visible_events_query
 from app.utils import audit, external_url_for, get_app_tz, require_permission
 
 log = logging.getLogger(__name__)
 
 calendar_bp = Blueprint("calendar", __name__, url_prefix="/calendar")
-
-
-def _excluded_statuses(user: UserAccount) -> set[EventStatus]:
-    statuses = {EventStatus.CANCELLED}
-    if not user.has_permission("event.view_draft"):
-        statuses.add(EventStatus.DRAFT)
-    return statuses
 
 
 def _event_summary(event: Event) -> str:
@@ -77,23 +70,21 @@ def feed(token: str) -> Response:
     if user is None or not user.is_active or user.is_archived:
         abort(404)
 
-    assignments = db.session.scalars(
-        sa.select(Assignment)
-        .join(Assignment.event)
+    events = db.session.execute(
+        visible_events_query(user)
+        .join(Event.assignments)
+        .outerjoin(Assignment.spot)
+        .add_columns(EventSpot.description)
         .where(
             Assignment.user_id == user.id,
-            Event.status.notin_(_excluded_statuses(user) | {EventStatus.COMPLETED}),
+            Event.status.notin_([EventStatus.CANCELLED, EventStatus.COMPLETED]),
             Event.archived == sa.false(),
         )
-        .options(selectinload(Assignment.event))  # type: ignore[arg-type]
     ).all()
 
     cal = _make_calendar(f"MedCover – {user.name}", "Vaše akce v systému MedCover")
 
-    for assignment in assignments:
-        spot = assignment.spot
-        event = assignment.event
-
+    for event, spot_description in events:
         vevent = ICalEvent()
         vevent.add("uid", f"event-{event.id}@medcover")
         vevent.add("summary", _event_summary(event))
@@ -105,8 +96,8 @@ def feed(token: str) -> Response:
             vevent.add("location", event.address)
 
         description_parts: list[str] = []
-        if spot and spot.description:
-            description_parts.append(f"Místo: {spot.description}")
+        if spot_description:
+            description_parts.append(f"Místo: {spot_description}")
         if event.description:
             description_parts.append(event.description)
         event_url = external_url_for("events.detail", event_id=event.id)
@@ -131,10 +122,10 @@ def feed_all(token: str) -> Response:
         abort(404)
 
     events = db.session.scalars(
-        sa.select(Event)
+        visible_events_query(user)
         .where(
             Event.archived == sa.false(),
-            Event.status.notin_(_excluded_statuses(user)),
+            Event.status != EventStatus.CANCELLED,
         )
         .options(
             selectinload(Event.spots)  # type: ignore[arg-type]
@@ -145,10 +136,6 @@ def feed_all(token: str) -> Response:
         )
         .order_by(Event.start_datetime)
     ).all()
-
-    if user.is_external:
-        visible_ids = external_visible_event_ids(user)
-        events = [event for event in events if event.id in visible_ids]
 
     cal = _make_calendar(f"MedCover – všechny akce ({user.name})", "Všechny akce v systému MedCover")
 

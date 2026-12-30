@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 from app.extensions import db
-from app.external_collaborators import external_visible_event_ids
+from app.external_collaborators import external_visible_event_ids, filter_external_events
 from app.models.assignment import Assignment
 from app.models.equipment import (
     EquipmentItem,
@@ -70,6 +70,14 @@ def rp_eligible_users_list() -> list[UserAccount]:
         .order_by(collate(UserAccount.name, CS_COLLATION))
     ).all()
     return list(rows)
+
+
+def visible_events_query(user: UserAccount, now: datetime | None = None) -> sa.Select[tuple[Event]]:
+    """Apply draft permissions and external browsing rules before page-specific filters."""
+    query = db.select(Event)
+    if not user.has_permission("event.view_draft"):
+        query = query.where(Event.status != EventStatus.DRAFT)
+    return filter_external_events(query, user, now)
 
 
 def active_master_events_list(user: UserAccount | None = None) -> Sequence[MasterEvent]:
