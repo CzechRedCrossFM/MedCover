@@ -117,5 +117,16 @@
       </div>
     </div>
   </div>
+  {% if not current_user.is_external %}
+  <div class="col-md-4">
+    <div class="card h-100 shadow-sm">
+      <div class="card-body d-flex flex-column">
+        <h5 class="card-title">Zelenáči ke zkoušce</h5>
+        <p class="card-text text-muted flex-grow-1">Zelenáči s více než 40 odslouženými hodinami, kteří mohou jít ke zkoušce na zdravotníka.</p>
+        <a href="{{ url_for('reports.exam_candidates') }}" class="btn btn-outline-danger mt-2">Zobrazit přehled</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}
