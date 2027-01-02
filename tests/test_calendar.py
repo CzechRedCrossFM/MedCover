@@ -2,6 +2,9 @@
 
 from datetime import datetime, timezone
 
+import pytest
+from icalendar import Calendar
+
 from app.extensions import db
 from app.models.assignment import Assignment
 from app.models.audit import AuditLogEntry
@@ -9,7 +12,7 @@ from app.models.event import Event, EventSpot, EventStatus
 from app.models.master_event import MasterEvent
 from app.models.role import Role
 from app.models.user import UserAccount
-from tests.conftest import _make_event_with_spot
+from tests.conftest import _make_event_with_spot, _make_user
 
 
 def _assign_user(app, user_id, spot_id: int) -> None:
@@ -103,6 +106,56 @@ class TestICalFeed:
         resp = client.get(f"/calendar/{token}.ics")
         assert resp.status_code == 200
         assert b"VEVENT" not in resp.data
+
+
+def _feed_entries(client, path):
+    response = client.get(path)
+    assert response.status_code == 200
+    return {str(entry["UID"]): str(entry["SUMMARY"]) for entry in Calendar.from_ical(response.data).walk("VEVENT")}
+
+
+def test_member_draft_summaries_and_publication(app, client):
+    with app.app_context():
+        user = _make_user("member@example.com", "Member", Role.MEMBER)
+        user_id = user.id
+        personal = f"/calendar/{user.ical_token}.ics"
+        all_events = f"/calendar/all/{user.ical_all_token}.ics"
+    assigned, spot = _make_event_with_spot(app, EventStatus.DRAFT, name="Školení")
+    other, _ = _make_event_with_spot(app, EventStatus.DRAFT, name="Cvičení")
+    _assign_user(app, user_id, spot)
+    uid = f"event-{assigned}@medcover"
+    other_uid = f"event-{other}@medcover"
+
+    assert _feed_entries(client, personal) == {uid: "[Koncept] Školení"}
+    assert _feed_entries(client, all_events) == {uid: "[Koncept] Školení", other_uid: "[Koncept] Cvičení"}
+
+    with app.app_context():
+        db.session.get(Event, assigned).status = EventStatus.PUBLISHED
+        db.session.commit()
+
+    assert _feed_entries(client, personal) == {uid: "Školení"}
+    assert _feed_entries(client, all_events) == {uid: "Školení", other_uid: "[Koncept] Cvičení"}
+
+
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.EXTERNAL])
+def test_restored_draft_hidden_from_assignee_without_draft_access(app, admin_client, role):
+    with app.app_context():
+        user = _make_user("assignee@example.com", "Assignee", role)
+        user_id = user.id
+        personal = f"/calendar/{user.ical_token}.ics"
+        all_events = f"/calendar/all/{user.ical_all_token}.ics"
+    restored, spot = _make_event_with_spot(app, EventStatus.CANCELLED, name="Restored")
+    _assign_user(app, user_id, spot)
+    published, spot = _make_event_with_spot(app, EventStatus.PUBLISHED, name="Published")
+    _assign_user(app, user_id, spot)
+
+    assert admin_client.post(f"/events/{restored}/restore").status_code == 302
+    with app.app_context():
+        assert db.session.get(Event, restored).status == EventStatus.DRAFT
+
+    expected = {f"event-{published}@medcover": "Published"}
+    assert _feed_entries(admin_client, personal) == expected
+    assert _feed_entries(admin_client, all_events) == expected
 
 
 class TestICalRegenerate:

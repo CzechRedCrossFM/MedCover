@@ -34,6 +34,7 @@ from app.queries import (
     rp_eligible_users_list,
     serialize_conflicts_for_template,
     user_fillable_qual_ids,
+    visible_events_query,
 )
 from app.routes.assignments import lock_condition_event
 from app.staffing import can_join_event, condition_plan_from_form
@@ -259,7 +260,7 @@ def index() -> str | Response:
     # / .qualifications are lazy="selectin" too — so loading the page's spots cascades into
     # per-user role + qualification batches even though the index template only ever reads
     # .name on the RP. Override the cascade for this route.
-    query = db.select(Event).options(
+    query = visible_events_query(current_user).options(
         selectinload(Event.equipment_plans).selectinload(EventEquipmentPlan.equipment_type),  # type: ignore[arg-type]
         selectinload(Event.spots)  # type: ignore[arg-type]
         .selectinload(EventSpot.assignment)
@@ -267,8 +268,6 @@ def index() -> str | Response:
         .options(raiseload(UserAccount.roles), raiseload(UserAccount.qualifications)),
     )
 
-    if not current_user.has_permission("event.view_draft"):
-        query = query.where(Event.status != EventStatus.DRAFT)
     if not f["show_archived"]:
         query = query.where(Event.archived == sa.false())
     if f["active_me"]:
@@ -296,7 +295,6 @@ def index() -> str | Response:
         # CHARINDEX, not LIKE: user input needs no wildcard escaping
         query = query.where(func.charindex(f["search"], collate(Event.name, SEARCH_COLLATION)) > 0)
 
-    query = filter_external_events(query, current_user)
     query = _apply_index_order(query, f["sort_col"], f["sort_dir"])
     pagination = db.paginate(query, page=f["page"], per_page=PER_PAGE, error_out=False)
     if redirect_resp := last_page_redirect(pagination.page, pagination.pages):
@@ -389,13 +387,11 @@ def feed() -> Response:
 
     show_archived = request.args.get("archived") == "1"
 
-    query = db.select(Event)
-    if not current_user.has_permission("event.view_draft"):
-        query = query.where(Event.status != EventStatus.DRAFT)
+    query = visible_events_query(current_user)
     if not show_archived:
         query = query.where(Event.archived == sa.false())
 
-    events = db.session.scalars(filter_external_events(query, current_user)).all()
+    events = db.session.scalars(query).all()
 
     # Build eligible spot set for current user (same logic as index view)
     user_assigned_event_ids: set[int] = set()

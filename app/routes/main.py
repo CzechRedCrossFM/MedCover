@@ -8,14 +8,14 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.external_collaborators import external_opportunity, filter_external_events
+from app.external_collaborators import external_opportunity
 from app.models.assignment import Assignment, DebriefingRecord
 from app.models.equipment import (
     EquipmentItem,
     EventEquipmentPlan,
 )
 from app.models.event import Event, EventStatus, StaffingMode
-from app.queries import assignment_conflicts, user_fillable_qual_ids
+from app.queries import assignment_conflicts, user_fillable_qual_ids, visible_events_query
 from app.staffing import can_join_event, user_helps_staffing
 
 main_bp = Blueprint("main", __name__)
@@ -45,7 +45,7 @@ def _my_events_section(now: datetime, horizon: datetime) -> tuple[list[tuple[Eve
     )
 
     my_events_query = (
-        db.select(Event)
+        visible_events_query(current_user, now)
         .where(
             Event.archived == sa.false(),
             Event.end_datetime >= now,
@@ -58,11 +58,9 @@ def _my_events_section(now: datetime, horizon: datetime) -> tuple[list[tuple[Eve
         )
         .order_by(Event.start_datetime)
     )
-    if not current_user.has_permission("event.view_draft"):
-        my_events_query = my_events_query.where(Event.status != EventStatus.DRAFT)
 
     my_events_raw = sorted(
-        db.session.scalars(filter_external_events(my_events_query, current_user, now)).all(),
+        db.session.scalars(my_events_query).all(),
         key=lambda e: e.start_datetime,
     )
 
