@@ -100,6 +100,10 @@ def create() -> str | Response:
             flash("Nadřazená akce s tímto názvem již existuje.", "danger")
             return render_template("master_events/create.html", coordinators=coordinators)
 
+        if coordinator_id and not any(str(user.id) == coordinator_id for user in coordinators):
+            flash("Vyberte aktivního koordinátora.", "danger")
+            return render_template("master_events/create.html", coordinators=coordinators)
+
         me = MasterEvent(
             name=name,
             description=description,
@@ -176,6 +180,14 @@ def edit(me_id: int) -> str | Response:
         conflict = db.session.scalar(db.select(MasterEvent).where(MasterEvent.name == name, MasterEvent.id != me_id))
         if conflict:
             flash("Nadřazená akce s tímto názvem již existuje.", "danger")
+            return render_template("master_events/edit.html", me=me, coordinators=coordinators)
+
+        if (
+            coordinator_id
+            and coordinator_id != str(me.coordinator_id or "")
+            and not any(str(user.id) == coordinator_id for user in coordinators)
+        ):
+            flash("Vyberte aktivního koordinátora.", "danger")
             return render_template("master_events/edit.html", me=me, coordinators=coordinators)
 
         before = {"name": me.name, "description": me.description, "coordinator_id": str(me.coordinator_id)}

@@ -146,7 +146,6 @@ def do_assign_user(
         EventStatus.ASSIGNMENTS_OPEN,
         EventStatus.ASSIGNMENTS_CLOSED,
     ),
-    check_eligibility: bool = False,
     block_centrally_coordinated: bool = False,
     duplicate_error: str | None = None,
 ) -> AssignResult:
@@ -210,9 +209,8 @@ def do_assign_user(
         msg = duplicate_error or f"Uživatel {user.name} je již přihlášen na tuto akci."
         return AssignResult(ok=False, error=msg, event=event)
 
-    # Optional eligibility check (for self-claim)
-    if check_eligibility and not spot.is_eligible(user):
-        return AssignResult(ok=False, error="Nemáte požadovanou kvalifikaci pro tuto pozici.", event=event)
+    if not spot.is_eligible(user):
+        return AssignResult(ok=False, error="Uživatel nemá požadovanou kvalifikaci pro tuto pozici.", event=event)
 
     conflict_event_id: int | None = None
     conflict_event_name: str | None = None
@@ -334,7 +332,6 @@ def claim(spot_id: int) -> Response:
         current_user,
         current_user,
         allowed_statuses=(EventStatus.ASSIGNMENTS_OPEN,),
-        check_eligibility=True,
         block_centrally_coordinated=not current_user.has_permission("event.assign_other"),
         duplicate_error="Již jste přihlášeni na tuto akci.",
     )

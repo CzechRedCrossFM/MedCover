@@ -1,7 +1,9 @@
 """Tests for Master Event CRUD: list, create, detail, edit, archive."""
 
+import re
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import event as sa_event
 
 from app.extensions import db
@@ -126,6 +128,78 @@ class TestMasterEventCreate:
             )
             assert entry is not None
             assert "ME s auditom" in entry.summary
+
+
+class TestMasterEventCoordinator:
+    @pytest.mark.parametrize("operation", ["create", "edit"])
+    @pytest.mark.parametrize("account_state", ["inactive", "archived"])
+    def test_ineligible_selection_rejected(self, app, admin_client, operation, account_state):
+        with app.app_context():
+            candidate = _make_user("candidate@test.com", "Candidate", Role.MEMBER)
+            candidate.is_active = account_state != "inactive"
+            candidate.is_archived = account_state == "archived"
+            db.session.commit()
+            data = {"name": "Coordinator selection", "coordinator_id": str(candidate.id)}
+            url = "/master-events/create"
+            if operation == "edit":
+                current = _make_user("current@test.com", "Current", Role.MEMBER)
+                current_id = current.id
+                me = _make_me("Original", coordinator_id=current_id)
+                me_id = me.id
+                data["version"] = str(me.version)
+                url = f"/master-events/{me_id}/edit"
+
+        response = admin_client.post(url, data=data)
+        assert response.status_code == 200
+        assert "Vyberte aktivního koordinátora" in response.get_data(as_text=True)
+        with app.app_context():
+            assert db.session.scalar(db.select(MasterEvent).where(MasterEvent.name == data["name"])) is None
+            if operation == "edit":
+                assert db.session.get(MasterEvent, me_id).coordinator_id == current_id
+
+    @pytest.mark.parametrize("archived", [False, True], ids=["inactive", "archived"])
+    def test_description_edit_keeps_current_ineligible_coordinator(self, app, admin_client, archived):
+        with app.app_context():
+            current = _make_user("current@test.com", "Current", Role.MEMBER)
+            me = _make_me("Original", coordinator_id=current.id)
+            current.is_active = False
+            current.is_archived = archived
+            db.session.commit()
+            current_id, me_id, version = current.id, me.id, me.version
+
+        url = f"/master-events/{me_id}/edit"
+        page = admin_client.get(url).get_data(as_text=True)
+        selected = re.search(r'<option value="([^"]+)"\s+selected>', page)
+        assert selected and selected[1] == str(current_id)
+        assert ("archivovaný účet" if archived else "neaktivní účet") in page
+
+        response = admin_client.post(
+            url, data={"name": "Original", "description": "Updated", "coordinator_id": selected[1], "version": version}
+        )
+        assert response.status_code == 302
+        with app.app_context():
+            me = db.session.get(MasterEvent, me_id)
+            assert me.description == "Updated"
+            assert me.coordinator_id == current_id
+
+    def test_active_coordinator_can_be_selected_and_cleared(self, app, admin_client):
+        with app.app_context():
+            candidate_id = _make_user("candidate@test.com", "Candidate", Role.MEMBER).id
+
+        name = "Coordinator selection"
+        response = admin_client.post("/master-events/create", data={"name": name, "coordinator_id": str(candidate_id)})
+        assert response.status_code == 302
+        with app.app_context():
+            me = db.session.scalar(db.select(MasterEvent).where(MasterEvent.name == name))
+            assert me.coordinator_id == candidate_id
+            me_id, version = me.id, me.version
+
+        response = admin_client.post(
+            f"/master-events/{me_id}/edit", data={"name": name, "coordinator_id": "", "version": str(version)}
+        )
+        assert response.status_code == 302
+        with app.app_context():
+            assert db.session.get(MasterEvent, me_id).coordinator_id is None
 
 
 # ── Detail ────────────────────────────────────────────────────────────────────

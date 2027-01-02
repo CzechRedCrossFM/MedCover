@@ -31,10 +31,16 @@
           {{ help_icon("Koordinátor zodpovídá za celou nadřazenou akci a všechny akce pod ní. Má přístup k úpravám, může otevírat přihlášky a spravovat obsazení. Pokud není přiřazen, akci spravují pouze administrátoři.") }}
         </label>
         <select class="form-select" id="coordinator_id" name="coordinator_id">
+          {% set selected_id = request.form.get('coordinator_id', me.coordinator_id|string) %}
           <option value="">— Nepřiřazen —</option>
+          {% if me.coordinator and me.coordinator not in coordinators %}
+            <option value="{{ me.coordinator_id }}" {{ 'selected' if selected_id == me.coordinator_id|string }}>
+              {{ me.coordinator.name }} ({{ 'archivovaný účet' if me.coordinator.is_archived else 'neaktivní účet' }})
+            </option>
+          {% endif %}
           {% for user in coordinators %}
             <option value="{{ user.id }}"
-              {{ 'selected' if (request.form.get('coordinator_id', me.coordinator_id|string)) == user.id|string }}>
+              {{ 'selected' if selected_id == user.id|string }}>
               {{ user.name }}
             </option>
           {% endfor %}
