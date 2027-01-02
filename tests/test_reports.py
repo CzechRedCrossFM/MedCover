@@ -14,6 +14,7 @@ from app.extensions import db
 from app.models.assignment import Assignment, DebriefingRecord
 from app.models.event import Event, EventSpot, EventStatus
 from app.models.master_event import MasterEvent
+from app.models.qualification import Qualification
 from app.models.role import Role
 from app.models.user import UserAccount
 from app.routes.reports import _compute_user_stats, _parse_date_range, _work_summary_data
@@ -109,6 +110,48 @@ class TestReportsIndex:
     def test_unauthenticated_cannot_access_index(self, client):
         resp = client.get("/reports/", follow_redirects=False)
         assert resp.status_code == 302
+
+
+class TestExamCandidates:
+    def test_lifetime_served_hours_and_current_qualification(self, app, member_client):
+        with app.app_context():
+            beginner = Qualification(name="Zelenáč")
+            medic = Qualification(name="Zdravotník")
+            candidate = _make_user("candidate@test.com", "Ke zkoušce", Role.MEMBER)
+            boundary = _make_user("boundary@test.com", "Přesně čtyřicet", Role.MEMBER)
+            graduate = _make_user("graduate@test.com", "Po zkoušce", Role.MEMBER)
+            other = _make_user("other@test.com", "Bez kvalifikace", Role.MEMBER)
+            candidate.qualifications = [beginner]
+            boundary.qualifications = [beginner]
+            graduate.qualifications = [beginner, medic]
+            start = datetime(2020, 1, 1, tzinfo=timezone.utc)
+            me = _make_me()
+            first = _make_event(me, start=start, end=start + timedelta(hours=45))
+            first.actual_start_datetime = start
+            first.actual_end_datetime = start + timedelta(hours=40)
+            second = _make_event(me, start=start + timedelta(days=500), end=start + timedelta(days=500, minutes=6))
+            for person in (candidate, boundary, graduate, other):
+                _make_assignment(_make_spot(first), person, candidate)
+                if person != boundary:
+                    _make_assignment(_make_spot(second), person, candidate)
+            archived = _make_event(me)
+            archived.archived = True
+            for excluded in (archived, _make_event(me, status=EventStatus.ASSIGNMENTS_OPEN)):
+                _make_assignment(_make_spot(excluded), boundary, candidate)
+
+        url = "/reports/exam-candidates"
+        assert url in member_client.get("/reports/").get_data(as_text=True)
+        page = member_client.get(url)
+        assert page.status_code == 200
+        assert "Ke zkoušce" in page.get_data(as_text=True)
+        csv = member_client.get(url, query_string={"format": "csv"})
+        assert csv.get_data().decode("utf-8-sig").splitlines() == ["Jméno,Odsloužené hodiny", "Ke zkoušce,40.1"]
+
+    def test_external_user_cannot_access_candidate_list(self, external_client):
+        url = "/reports/exam-candidates"
+        assert url not in external_client.get("/reports/").get_data(as_text=True)
+        assert external_client.get(url).status_code == 403
+        assert external_client.get(url, query_string={"format": "csv"}).status_code == 403
 
 
 # ── Per-user report ───────────────────────────────────────────────────────────

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Zelenáči ke zkoušce — MedCover{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  <h2 class="me-auto mb-0">Zelenáči ke zkoušce</h2>
+  <a href="{{ url_for('reports.exam_candidates', format='csv') }}" class="btn btn-outline-secondary btn-sm">Stáhnout CSV</a>
+  <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary btn-sm">← Zpět na přehledy</a>
+</div>
+<p>Aktivní členové s kvalifikací Zelenáč, kteří dosud nemají kvalifikaci Zdravotník a na dokončených akcích odsloužili více než 40 hodin za celou dobu.</p>
+{% if candidates %}
+<table class="table table-striped">
+  <thead><tr><th>Jméno</th><th class="text-end">Odsloužené hodiny</th></tr></thead>
+  <tbody>
+    {% for user_id, name, hours in candidates %}
+    <tr>
+      <td><a href="{{ url_for('reports.user_report', user_id=user_id) }}">{{ name }}</a></td>
+      <td class="text-end">{{ "%.1f"|format(hours) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="text-muted">Žádný člen zatím nesplňuje podmínky.</p>
+{% endif %}
+{% endblock %}

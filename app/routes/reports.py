@@ -7,6 +7,7 @@ Routes:
   GET /reports/user/<user_id>            — per-user report
   GET /reports/master-event/<me_id>      — per-master-event report
   GET /reports/date-range                — date-range report (form + results)
+  GET /reports/exam-candidates           — Zelenáč final-exam candidates
   GET /reports/work-summary              — work-summary report (form + results)
 
 All report routes accept ?format=csv to download the data as a CSV file;
@@ -40,7 +41,7 @@ from flask import (
 from flask_login import current_user, login_required
 from openpyxl import Workbook
 from sqlalchemy import func
-from sqlalchemy.orm import raiseload, selectinload
+from sqlalchemy.orm import load_only, raiseload, selectinload
 
 from app.extensions import db
 from app.external_collaborators import external_visible_event_ids, filter_external_events
@@ -330,6 +331,45 @@ def index() -> str:
     master_events = active_master_events_list(current_user)
     all_users = [] if current_user.is_external else active_users_list()
     return render_template("reports/index.html", master_events=master_events, all_users=all_users)
+
+
+@reports_bp.get("/exam-candidates")
+@login_required
+def exam_candidates() -> str | Response:
+    require_permission("report.view")
+    if current_user.is_external:
+        abort(403)
+
+    query = (
+        db.select(UserAccount.id, UserAccount.name, Event)
+        .select_from(Assignment)
+        .join(Assignment.user)
+        .join(Assignment.event)
+        .where(
+            UserAccount.is_active == sa.true(),
+            UserAccount.is_archived == sa.false(),
+            UserAccount.qualifications.any(name="Zelenáč", is_deleted=False),
+            ~UserAccount.qualifications.any(name="Zdravotník", is_deleted=False),
+            Event.status == EventStatus.COMPLETED,
+            Event.archived == sa.false(),
+        )
+        .options(
+            load_only(Event.start_datetime, Event.end_datetime, Event.actual_start_datetime, Event.actual_end_datetime),
+            raiseload("*"),
+        )
+    )
+    totals: dict[tuple[uuid.UUID, str], Decimal] = {}
+    for user_id, name, event in db.session.execute(query):
+        key = (user_id, name)
+        totals[key] = totals.get(key, Decimal(0)) + event.billable_hours
+
+    candidates = [(uid, name, hours) for (uid, name), hours in totals.items() if hours > 40]
+    candidates.sort(key=lambda row: (-row[2], czech_sort_key(row[1])))
+    if request.args.get("format") == "csv":
+        rows = [["Jméno", "Odsloužené hodiny"]]
+        rows.extend([name, f"{hours:.1f}"] for _, name, hours in candidates)
+        return _csv_response(rows, "uchazeci_o_zkousku.csv")
+    return render_template("reports/exam_candidates.html", candidates=candidates)
 
 
 # ── Per-user report ───────────────────────────────────────────────────────────
